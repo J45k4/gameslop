@@ -64,15 +64,18 @@ fn copy_dir(src,dst) {
     h_mkdir(dst);
     h_ok(h_args("cp","-R",h_join(src,"."),dst,0,0));return 0;
 }
-fn publish_game() {
-    h_assert(slug,"call game before publish_game");
+fn publish_game() {return publish_web(0);}
+fn publish_embedded_game() {return publish_web(1);}
+fn publish_web(embedded) {
+    h_assert(slug,"call game before publishing");
     let dst=h_join(output,slug);
     h_mkdir(h_join(slug,"build"));
     run_here(slug,h_args(compiler,"build.flex","-o","build/make",0,0));
     let mode="web";if testing {mode="web-test";}
     run_here(slug,h_args("build/make",mode,0,0,0,0));
     copy_dir(h_join(slug,"build/web"),dst);
-    let required=h_args("index.html","game.wasm","assets/cover.webp","assets/title.svg",0,0);
+    let required=h_args("index.html","assets/cover.webp","assets/title.svg",0,0,0);
+    if !embedded {h_add(required,"game.wasm");}
     let i=0;
     while i<count {h_add(required,h_cat3("assets/arena-",h_int(i),".webp"));i=i+1;}
     i=0;

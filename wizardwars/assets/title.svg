@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 562 116">
+  <title>WizardWars</title>
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff5d5"/><stop offset="1" stop-color="#ffc16b"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(280 19)" fill="none" stroke="#ffce80" stroke-width="1.5">
+    <path d="M-163 0h131l15 7m34 0 15-7h131M-116 5h83l14 7m38 0 14-7h83M-29-8 0 17 29-8M-16-5 0 14 16-5"/>
+    <path fill="#fff1cd" d="m0-16 3 12 10 3L3 2 0 13-3 2l-10-3 10-3z"/>
+  </g>
+  <text x="1" y="106" font-family="Georgia, 'Times New Roman', serif" font-size="78" font-weight="bold" textLength="555" lengthAdjust="spacingAndGlyphs" fill="url(#gold)">WIZARD WARS</text>
+</svg>

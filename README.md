@@ -2,7 +2,7 @@
 
 **[Open Slop Launcher →](https://j45k4.github.io/gameslop/)**
 
-Browse the games, pick an arena and play in the browser. The launcher remembers your favorites and arena choices on this device.
+Browse the games and play in the browser. The launcher remembers your favorites and each game's arena choice on this device.
 
 [![Laituri 09 — open Slop Launcher](laituri09/assets/cover.webp)](https://j45k4.github.io/gameslop/)
 
@@ -16,6 +16,22 @@ A first-person shooter with five arenas, a shooting range and six solo modes. Th
 
 The host runs the game in their browser. Keep the tab open. Some networks block direct WebRTC connections. The desktop builds use separate [TCP rooms](laituri09/README.md#työpöytäversio).
 
+[![Holy War — Rain Spire](holywar/assets/cover.webp)](https://j45k4.github.io/gameslop/holywar/)
+
+### Holy War
+
+[Play Rain Spire](https://j45k4.github.io/gameslop/holywar/) · [Player guide](holywar/README.md) · [Game source](https://github.com/J45k4/holywar)
+
+Land with your squad in the Battle of Enfeil. Cross the shield, plant a charge and get clear before the spire falls. This single-player mission uses a keyboard and mouse. Press **Enter** to deploy or **K** to practise the blade encounter.
+
+[![WizardWars — open Slop Launcher](wizardwars/assets/cover.webp)](https://j45k4.github.io/gameslop/)
+
+### WizardWars
+
+[Play solo](https://j45k4.github.io/gameslop/wizardwars/) · [Player guide](wizardwars/README.md) · [Game source](https://github.com/puppycorp/wizardwars)
+
+Choose one of four arenas and duel a wizard, fight waves of enemies or explore the castle in Sandbox. Open **Practice** for unlimited retries. Press **P** to change your sparring partner and **Enter** to reset the drill. Matches in the launcher run locally in your browser.
+
 ## Development
 
-The [launcher](launcher/README.md) and [game](laituri09/) are built with [Flexscript](https://github.com/J45k4/flexscript). GitHub Actions compiles the browser versions to WebAssembly, runs tests and publishes the static site to GitHub Pages.
+The [launcher](launcher/README.md) and all three games use [Flexscript](https://github.com/J45k4/flexscript). GitHub Actions compiles the browser versions to WebAssembly, runs tests and publishes the static site to GitHub Pages.

@@ -1,0 +1,459 @@
+--- a/web/client.flex
++++ b/web/client.flex
+@@ -6,4 +6,5 @@
+ import "../game/audio.flex";
+ import "../game/controls.flex";
++import "solo.flex";
+
+ // Hand layout used by the shared skeleton and holster code. The web
+@@ -97,7 +98,4 @@
+ fn web_draw(w,h,now,touch) {
+     width=w;height=h;web_now=now;mode=PLAY;
+-    pose_phase=as_clamp((now-snapshot_time)*60/1000,0,1000);
+-    let preview=0;
+-    if !result {preview=network_view(now);}
+     draw_world();
+     hud_count=0;hud_scale();
+@@ -110,5 +108,4 @@
+     match_hud();hud_submit();
+     if sword(ability(self())) {web_sword_view(self());}
+-    if preview {network_restore();}
+     if touch {return web_blade_controls();}
+     return 0;
+--- a/web/index.html
++++ b/web/index.html
+@@ -6,7 +6,7 @@
+   <meta name="theme-color" content="#111026">
+   <title>Wizard Wars</title>
+-  <link rel="icon" href="/crest.svg">
+-  <link rel="stylesheet" href="/style.css">
+-  <script type="module" src="/client.mjs"></script>
++  <link rel="icon" href="./crest.svg">
++  <link rel="stylesheet" href="./style.css">
++  <script type="module" src="./client.mjs"></script>
+ </head>
+ <body data-phase="home">
+@@ -45,12 +45,9 @@
+
+     <form id="create">
+-      <div class="rule"><span id="matchHeading">Private match</span></div>
++      <div class="rule"><span id="matchHeading">Solo match</span></div>
+       <div class="fields">
+         <label class="mode">Game mode
+           <span class="select"><svg><use href="#swords"/></svg><select id="mode" aria-label="Game mode"></select><svg><use href="#down"/></svg></span>
+         </label>
+-        <label class="slots">Max players
+-          <span class="select"><svg><use href="#people"/></svg><select id="slots" aria-label="Max players"></select><svg><use href="#down"/></svg></span>
+-        </label>
+         <label class="partner" hidden>Partner
+           <span class="select"><svg><use href="#people"/></svg><select id="partner" aria-label="Practice partner"></select><svg><use href="#down"/></svg></span>
+@@ -72,5 +69,5 @@
+       </div>
+       <p class="hint" id="description"></p>
+-      <button class="gold" type="submit" id="createServer"><span>Create Server</span></button>
++      <button class="gold" type="submit" id="createServer"><span>Play solo</span></button>
+       <p class="caption" id="createHint"></p>
+       <div class="menu-links">
+@@ -81,27 +78,17 @@
+
+     <section id="connecting" hidden aria-live="polite">
+-      <div class="rule"><span>Private match</span></div>
+-      <h2 id="connectingText">Joining room…</h2>
++      <div class="rule"><span>Solo match</span></div>
++      <h2 id="connectingText">Preparing the arena…</h2>
+       <button class="subtle leave"><svg><use href="#back"/></svg>Back</button>
+     </section>
+     <section id="lobby" hidden>
+       <div class="rule"><span id="roomTitle"></span></div>
+-      <h2 id="status" aria-live="polite">Invite a friend</h2>
++      <h2 id="status" aria-live="polite">Match over</h2>
+       <p id="roomHint" class="caption"></p>
+-      <div id="inviteBox">
+-        <label for="invite">Invite link</label>
+-        <div class="invite-row">
+-          <input id="invite" readonly spellcheck="false">
+-          <button id="copyLink" class="gold"><svg><use href="#copy"/></svg><span>Copy Link</span></button>
+-        </div>
+-        <p id="copyNote" role="status"></p>
+-      </div>
+-      <ul id="players" aria-label="Room players"></ul>
+       <button id="again" class="gold" hidden>Play again</button>
+-      <button id="early" class="gold" hidden>Start match</button>
+-      <button class="subtle leave"><svg><use href="#back"/></svg>Leave room</button>
++      <button class="subtle leave"><svg><use href="#back"/></svg>Back to menu</button>
+     </section>
+     <section id="failure" hidden role="alert">
+-      <div class="rule"><span>Private match</span></div>
++      <div class="rule"><span>Solo match</span></div>
+       <h2>Can’t enter the arena</h2>
+       <p id="problem" class="caption"></p>
+--- a/web/client.mjs
++++ b/web/client.mjs
+@@ -1,3 +1,3 @@
+-import {modes, builds, limit, arenas, validArena, PRACTICE} from './simulation.mjs';
++import {modes, builds, arenas, validArena, PRACTICE} from './simulation.mjs';
+ import {loadGame} from './graphics.mjs';
+ import {controls, audio} from './input.mjs';
+@@ -5,11 +5,10 @@
+ const $ = id => document.getElementById(id);
+ const world = $('world');
+-const inviteId = location.pathname.split('/')[2];
+ const params = new URLSearchParams(location.search);
+ const soloSandbox = params.get('mode') === 'sandbox' && params.get('play') === '1';
+ const practiceSlam = params.get('weapon') === 'methuselah';
+-const descriptions = ['First to three rounds wins.', 'Fight endless waves together.', 'Build, destroy and experiment.',
+-  'Last wizard standing wins.', 'Capture the runes and escape.', 'Survive three encounters together.',
+-  'Two teams. One lane. Destroy the enemy core.', 'Hunt the Hollow King.', 'Explore the depths together.',
++const descriptions = ['First to three rounds wins.', 'Fight endless waves.', 'Build, destroy and experiment.',
++  'Last wizard standing wins.', 'Capture the runes and escape.', 'Survive three encounters.',
++  'Two teams. One lane. Destroy the enemy core.', 'Hunt the Hollow King.', 'Explore the depths.',
+   'Steal the enemy flag and bring it home. First to three captures wins.'];
+ // In the same order as the drill IDs and Tab shortcuts in game/practice.flex.
+@@ -22,5 +21,5 @@
+ ];
+ const spells = ['Frost, Gravity, Pulse and Katana', 'Flight, Veil, Arc and Katana', 'Lasso, Gravity, Replay and Methuselah'];
+-let game, device, socket, room, phase = 'home', ready = false, announcement = '';
++let game, device, room, phase = 'home';
+ let settings = {};
+ try {settings = JSON.parse(localStorage.getItem('wizard') || '{}') || {};} catch {}
+@@ -52,5 +51,5 @@
+   $('create').hidden = phase !== 'home';
+   $('connecting').hidden = phase !== 'connecting';
+-  $('lobby').hidden = !['waiting', 'syncing', 'ended'].includes(phase);
++  $('lobby').hidden = phase !== 'ended';
+   $('failure').hidden = phase !== 'failed';
+   $('gameUI').hidden = !playing();
+@@ -63,5 +62,5 @@
+       $('aimHint').textContent = practiceSlam ? 'Hold right click to charge   ·   Release to slam   ·   Q cancels' :
+         'Drag to swing   ·   Middle click to chop   ·   R to thrust';
+-      if ($('partner').selectedIndex > 0) game.wasm.practice_pick(BigInt($('partner').selectedIndex));
++      game.wasm.solo_practice(BigInt($('partner').selectedIndex), BigInt(practiceSlam));
+     }
+     world.focus({preventScroll: true});
+@@ -78,5 +77,4 @@
+   $('problem').textContent = message;
+   show('failed');
+-  socket?.close();
+ }
+
+@@ -103,5 +101,4 @@
+   modes.forEach((mode, i) => $('mode').add(new Option(mode, i)));
+   builds.forEach((build, i) => $('build').add(new Option(build, i)));
+-  const slots = $('slots');
+   for (const [index, [value, name, description]] of partners.entries()) {
+     $('partner').add(new Option(name, value));
+@@ -125,5 +122,5 @@
+   if (params.get('mode') === 'practice') $('mode').value = String(PRACTICE);
+   const arenaParam = params.get('arena');
+-  const arenaButton = [...$('arena').querySelectorAll('input')].find(input => input.id === arenaParam);
++  const arenaButton = [...$('arena').querySelectorAll('input')].find(input => input.id === arenaParam || input.value === arenaParam);
+   (arenaButton ?? $('courtyard')).checked = true;
+   $('arena').onchange = () => {
+@@ -135,36 +132,17 @@
+     lastWasMenu = false;
+   };
+-  slots.onchange = () => {
+-    const solo = slots.value === '1';
+-    const practice = Number($('mode').value) === PRACTICE;
+-    $('createServer').querySelector('span').textContent = practice ? 'Start practice' : solo ? 'Play solo' : 'Create Server';
+-    $('createHint').textContent = practice ? 'Solo · Unlimited retries · Both swords available' :
+-      !solo ? 'Start solo or share a link with friends.' :
+-      $('mode').value === '0' ? 'You’ll duel a bot.' :
+-      $('mode').value === '9' ? 'You’ll play 3v3 with bots.' : 'Play on your own as soon as the arena loads.';
+-  };
+-  let previousSlots = 2;
+   $('mode').onchange = () => {
+     const id = Number($('mode').value);
+     const practice = id === PRACTICE;
+-    if (!slots.disabled) previousSlots = Number(slots.value) || 2;
+-    const capacity = Math.min(previousSlots, limit(id));
+-    slots.disabled = practice;
+-    slots.closest('label').hidden = practice;
+     $('partner').closest('label').hidden = !practice;
+     $('quickPractice').hidden = practice;
+-    $('matchHeading').textContent = practice ? 'Solo training' : 'Private match';
+-    slots.replaceChildren();
+-    for (let n = 1; n <= limit(id); n++) slots.add(new Option(n, n));
+-    slots.value = capacity;
+-    slots.onchange();
++    $('matchHeading').textContent = practice ? 'Solo training' : 'Solo match';
++    $('createServer').querySelector('span').textContent = practice ? 'Start practice' : 'Play solo';
++    $('createHint').textContent = practice ? 'Unlimited retries · Both swords available' :
++      id === 0 ? 'You’ll duel a bot.' : id === 9 ? 'You’ll play 3v3 with bots.' : '';
+     $('arena').hidden = !validArena(id, 1);
+     $('arena').onchange();
+   };
+   $('mode').onchange();
+-  if (soloSandbox) {
+-    slots.value = '1';
+-    slots.onchange();
+-  }
+   $('quickPractice').onclick = () => {
+     $('mode').value = String(PRACTICE);
+@@ -214,5 +192,5 @@
+   $('create').onsubmit = event => {
+     event.preventDefault();
+-    if (phase === 'home') openRoom();
++    if (phase === 'home') start();
+   };
+   for (const close of document.querySelectorAll('.close')) {
+@@ -221,17 +199,14 @@
+   for (const leave of document.querySelectorAll('.leave')) {
+     leave.onclick = () => {
+-      socket?.close();
+-      location.replace('/');
++      if (phase === 'failed') return location.replace(location.pathname);
++      if (room) game.wasm.web_reset();
++      room = null;
++      lastWasMenu = false;
++      $('partnerMenu').hidden = true;
++      show('home');
+     };
+   }
+   $('retry').onclick = () => location.reload();
+-  $('again').onclick = () => {
+-    announcement = '';
+-    show('waiting');
+-    ready = false;
+-    renderRoom();
+-    sendReady();
+-  };
+-  $('early').onclick = () => send({type: 'start'});
++  $('again').onclick = start;
+   $('fullscreen').hidden = !document.fullscreenEnabled;
+   $('fullscreen').onclick = async () => {
+@@ -239,172 +214,28 @@
+     else await document.documentElement.requestFullscreen();
+   };
+-  $('invite').onclick = () => $('invite').select();
+-  $('copyLink').onclick = copyInvite;
+-  window.addEventListener('pagehide', () => socket?.close());
+   window.addEventListener('pageshow', event => {if (event.persisted) location.reload();});
+   world.addEventListener('webglcontextlost', () => fail('The graphics device was disconnected. Reload to reconnect.'));
+ }
+
+-let copyTimer;
+-async function copyInvite() {
+-  const box = $('invite');
+-  let copied = false;
++function start() {
++  if (!game) return show('connecting');
++  const name = /^[A-Z0-9]{1,8}$/.test(settings.name || '') ? settings.name : 'ASH';
++  const build = Number.isInteger(settings.build) && builds[settings.build] ? settings.build : 0;
++  room = {mode: Number($('mode').value), arena: selectedArena(), players: [{name, build}],
++    seed: crypto.getRandomValues(new Uint32Array(1))[0]};
+   try {
+-    await navigator.clipboard.writeText(box.value);
+-    copied = true;
+-  } catch {
+-    // The async clipboard API is unavailable on many HTTP LAN addresses.
+-    box.focus();
+-    box.select();
+-    try {copied = document.execCommand('copy');} catch {}
+-  }
+-  if (copied) {
+-    $('copyLink').querySelector('span').textContent = 'Copied!';
+-    clearTimeout(copyTimer);
+-    copyTimer = setTimeout(() => {$('copyLink').querySelector('span').textContent = 'Copy Link';}, 2000);
+-  } else {
+-    $('copyNote').textContent = 'Select and copy the link above to share it.';
+-  }
+-}
+-
+-function renderRoom() {
+-  const {players, slots, mode, seat, arena} = room;
+-  const ended = phase === 'ended';
+-  const syncing = phase === 'syncing';
+-  const alone = players.length === 1;
+-  const full = players.length === slots;
+-  const remaining = slots - players.length;
+-  const rematch = players.some(p => p.finished);
+-  const allReady = players.every(p => p.ready);
+-  $('roomTitle').textContent = modes[mode] + (arena ? ' · ' + arenas[arena] : '') +
+-    ' · ' + (slots === 1 ? 'Solo' : players.length + ' of ' + slots + ' players');
+-  $('status').textContent = ended ? announcement : full || syncing ? 'Preparing the arena' :
+-    (slots === 2 ? 'Invite a friend' : 'Invite your party');
+-  $('roomHint').textContent = ended ? (slots === 1 ? 'Ready for another solo match?' : 'Play again with the same invite link.') :
+-    syncing || (full && allReady) ? 'Starting match…' :
+-    rematch ? 'Waiting for the others to play again…' :
+-    !allReady ? 'Loading the arena…' :
+-    mode === 0 ? 'Wait for a friend or start solo against a bot.' :
+-    seat === 0 ? 'Start now or wait for more players.' : 'The host can start early. Full rooms start automatically.';
+-  $('again').hidden = !ended;
+-  $('early').textContent = alone ? 'Start solo' : 'Start match';
+-  $('early').hidden = phase !== 'waiting' || seat !== 0 || full;
+-  $('early').disabled = !allReady;
+-  $('inviteBox').hidden = full || syncing;
+-  $('players').replaceChildren();
+-  for (const [i, player] of players.entries()) {
+-    const li = document.createElement('li');
+-    li.dataset.build = player.build;
+-    li.textContent = player.name;
+-    if (i === seat) {
+-      const me = document.createElement('em');
+-      me.textContent = 'You';
+-      li.append(me);
+-    }
+-    const info = document.createElement('small');
+-    info.textContent = player.ready ? (ended ? 'Ready for rematch' : builds[player.build]) :
+-      player.finished ? 'Match finished' : 'Loading…';
+-    li.append(info);
+-    $('players').append(li);
+-  }
+-  if (remaining && !syncing) {
+-    const li = document.createElement('li');
+-    li.className = 'vacant';
+-    li.textContent = remaining === 1 ? '1 open seat' : remaining + ' open seats';
+-    $('players').append(li);
+-  }
+-}
+-
+-function send(message) {
+-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+-}
+-
+-function sendReady() {
+-  if (!ready && game && room && phase === 'waiting') {
+-    ready = true;
+-    send({type: 'ready'});
++    game.start(room, 0);
++    show('playing');
++  } catch (error) {
++    fail(error.message);
+   }
+ }
+
+ function showResult() {
++  $('roomTitle').textContent = modes[room.mode] + ' · ' + arenas[room.arena];
++  $('status').textContent = game.text(game.wasm.outcome_title());
++  $('again').hidden = false;
+   game.wasm.web_reset();
+   show('ended');
+-  renderRoom();
+-}
+-
+-function message(data) {
+-  if (phase === 'failed') return;
+-  if (typeof data !== 'string') {
+-    const now = performance.now();
+-    const result = game.receive(data, now);
+-    const opening = !playing();
+-    if (opening) show('playing');
+-    // The picker can reopen before the host acknowledges the new partner.
+-    if (room.mode === PRACTICE && !$('partnerMenu').hidden) syncPartner();
+-    if (!result) {
+-      const input = game.input(now);
+-      if (input && socket.readyState === WebSocket.OPEN) socket.send(input);
+-      // The first packet can already contain a partner choice. Queue the
+-      // sword as a normal slot selection after that choice has been sent.
+-      if (opening && room.mode === PRACTICE && practiceSlam) {
+-        game.wasm.play_key(38n, 1n);
+-        game.wasm.play_key(38n, 0n);
+-      }
+-    }
+-    return;
+-  }
+-  const msg = JSON.parse(data);
+-  if (msg.type === 'error') return fail(msg.message);
+-  if (msg.type === 'room') {
+-    if (!room && msg.slots > 1) {
+-      const path = '/r/' + msg.id;
+-      history.replaceState(null, '', path);
+-      $('invite').value = location.href;
+-      if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+-        $('copyNote').textContent = 'This address only works on this computer.';
+-      }
+-    }
+-    if (room?.arena !== msg.arena) lastWasMenu = false;
+-    room = msg;
+-    if (phase === 'finishing') return;
+-    if (phase === 'syncing') game.wasm.web_reset();
+-    if (phase !== 'ended') show('waiting');
+-    renderRoom();
+-    sendReady();
+-  } else if (msg.type === 'start') {
+-    show('syncing');
+-    renderRoom();
+-    const digest = game.start(msg, msg.seat);
+-    send({type: 'loaded', digest});
+-  } else if (msg.type === 'end') {
+-    const title = game.text(game.wasm.outcome_title());
+-    announcement = title[0] + title.slice(1).toLowerCase();
+-    if (game.wasm.web_finish(micros())) show('finishing');
+-    else showResult();
+-  }
+-}
+-
+-function openRoom() {
+-  $('connectingText').textContent = inviteId ? 'Joining room…' :
+-    Number($('mode').value) === PRACTICE ? 'Preparing practice…' : 'Creating server…';
+-  show('connecting');
+-  const url = new URL('/socket', location.origin);
+-  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+-  socket = new WebSocket(url);
+-  socket.binaryType = 'arraybuffer';
+-  socket.onopen = () => {
+-    if (inviteId) send({type: 'join', id: inviteId, name: settings.name, build: settings.build});
+-    else send({type: 'create', mode: Number($('mode').value), arena: selectedArena(), slots: Number($('slots').value),
+-      name: settings.name, build: settings.build});
+-  };
+-  socket.onmessage = event => {
+-    try {message(event.data);}
+-    catch (error) {
+-      console.error(error);
+-      fail('The match went out of sync. Reload to reconnect.');
+-    }
+-  };
+-  socket.onclose = () => fail('Lost connection to the server. Check your connection and try again.');
+-  socket.onerror = () => fail('Could not reach the server. Check your connection and try again.');
+ }
+
+@@ -412,4 +243,12 @@
+ function draw(now) {
+   if (phase === 'failed') return;
++  if (playing()) {
++    try {
++      if (game.wasm.solo_advance(micros(), BigInt($('guide').open))) show('finishing');
++      if (!$('partnerMenu').hidden) syncPartner();
++    } catch (error) {
++      return fail(error.message);
++    }
++  }
+   if (phase === 'finishing' && !game.wasm.web_finish(micros())) showResult();
+   const play = inArena();
+@@ -417,5 +256,5 @@
+   // Leave the lobby scene still there and never enqueue a backlog of draws.
+   const interval = play ? (device.software ? 50 : 0) : 1000 / 30;
+-  if (now - lastFrame >= interval && phase !== 'syncing') {
++  if (now - lastFrame >= interval) {
+     lastFrame = now;
+     const rect = world.getBoundingClientRect();
+@@ -452,10 +291,10 @@
+
+ setup();
+-if (inviteId || soloSandbox || (params.get('mode') === 'practice' && params.get('play') === '1')) openRoom();
++if (soloSandbox || (params.get('mode') === 'practice' && params.get('play') === '1')) start();
+ loadGame(world, fraction => {$('loading').querySelector('progress').value = fraction;})
+   .then(result => {
+     ({game, device} = result);
+     $('loading').hidden = true;
+-    sendReady();
++    if (phase === 'connecting') start();
+     requestAnimationFrame(draw);
+   })
+--- a/web/assets.mjs
++++ b/web/assets.mjs
+@@ -25,5 +25,5 @@
+
+ async function download(name, {size, crc}) {
+-  const url = '/' + name + '?v=' + crc.toString(16);
++  const url = './' + name + '?v=' + crc.toString(16);
+   for (const raw of [false, true]) {
+     try {
+--- a/web/simulation.mjs
++++ b/web/simulation.mjs
+@@ -47,3 +47,3 @@
+     }
+-    return Number(this.wasm.web_start(BigInt(mode), BigInt(players.length), BigInt(seat), BigInt(seed), BigInt(classes), BigInt(arena)));
++    return Number(this.wasm.solo_start(BigInt(mode), BigInt(seed), BigInt(classes), BigInt(arena)));
+   }
