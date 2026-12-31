@@ -7,6 +7,7 @@ import "crew.flex";
 import "weapons.flex";
 import "camera.flex";
 import "metal.flex";
+import "presentation.flex";
 
 global q_eye=0;
 global q_impact=0;
@@ -30,19 +31,31 @@ global q_fps_on=1;
 global q_net_active=0;
 global q_blend_dt=16;
 
+fn q_effects(e) {
+    if platform_macos() && engine_backend(e)==ENGINE_SOFTWARE {return qm_effects(e);}
+    // Both profiles retain the full-resolution direct shadow map.
+    let flags=ENGINE_SHADOW;
+    if q_quality {
+        flags=flags|ENGINE_POST;
+        // The greenhouse fills the screen with overlapping foliage even
+        // when facing an end wall with few visible instances.
+        if q_live_field==2 {flags=flags|ENGINE_DEPTH;}
+    }
+    return engine_effects(e,flags,2048,1000);
+}
 fn q_build(e) {
     q_live_scene=e;q_wall_count=0;
     if platform_macos() && engine_backend(e)==ENGINE_SOFTWARE {
-        if !qm_open(e) {qm_software(e);}
+        if !qm_open(e) {engine_fit(e,1280,720);}
     }else {
         if engine_backend(e)==ENGINE_SOFTWARE {engine_fit(e,1280,720);}
-        engine_effects(e,ENGINE_SHADOW|ENGINE_POST,2048,1000);
         engine_profile(e,ENGINE_FULL,16667);
     }
+    q_effects(e);
     h_assert(quay_field(e,q_live_field),"arena construction failed");
     if !q_small_map {h_assert(quay_objectives(e),"objective construction failed");}
     q_grid_init();
-    h_assert(quay_crew(e),"crew construction failed");
+    if !q_training() {h_assert(quay_crew(e),"crew construction failed");}
     q_eye=engine_group(e,0);
     h_assert(q_eye && quay_guns(e,q_eye),"weapon construction failed");
     h_assert(qt_build(e),"tracer construction failed");
@@ -58,9 +71,17 @@ fn q_world(e) {
 fn q_arena(field) {
     if q_live_field==field {return 1;}
     q_live_field=field;
+    let shared=q_context!=0;
+    if shared {q_text_reset();q_canvas_release(q_window);}
     qm_close();engine_close(q_live_scene);
     let e=engine_create(1280,720,4096,ENGINE_AUTO);
     h_assert(e && q_build(e),"could not change map");
+    if shared {
+        h_assert(q_canvas_open(e,q_window),"could not reopen the HUD");
+        q_canvas=load64(gui__record(q_window)+8);
+        gui__int("SDL_SetRenderDrawBlendMode",q_canvas,1,0,0,0,0);
+        q_layout();
+    }
     return 1;
 }
 fn q_preview(field) {
@@ -114,6 +135,7 @@ fn q_view(e) {
         engine_scale(e,q_impact,100+q_spark*11);
     }
     engine_flags(e,q_impact,ENGINE_NO_SHADOW|((!q_spark)*ENGINE_HIDDEN));
+    if q_training() {return q_range_pose(e) && q_draw_traces(e);}
     let objective=0;if q_duel {objective=qn_game;}
     if !q_small_map && !quay_objective_pose(e,objective,qn_bomb_site,q_time) {return 0;}
     let i=0;
@@ -129,16 +151,30 @@ fn q_view(e) {
     }
     return q_draw_traces(e);
 }
-// Draw the scene offscreen, then composite the interface at a fixed
-// logical size so window resizing never changes the aiming point.
+// Fit before setting the camera, including the first frame after a map change.
 fn q_draw(e) {
+    // The Metal adapter owns a fixed-size render target. All other
+    // backends fit the scene to the drawable before updating the camera.
+    if !qm_device && !engine_fit(e,q_frame_w,q_frame_h) {return 0;}
     if !q_view(e) {return 0;}
-    let p=qm_frame(e);let w=engine_width(e);let h=engine_height(e);
-    if !p || !gui_clear(q_window,0x05101b) || !gui_pixels(q_window,p,w,h,w*4,w*h*4) {return 0;}
+    if qm_device {
+        let p=qm_frame(e);let w=engine_width(e);let h=engine_height(e);
+        if !p || !gui_clear(q_window,0x05101b) || !gui_pixels(q_window,p,w,h,w*4,w*h*4) {return 0;}
+    }else {
+        if !engine_render(e) {return 0;}
+        if q_capture {
+            while engine_refining(e) {if !engine_render(e) {return 0;}}
+        }
+        if !q_background(e,q_window,q_screen_w,q_screen_h) {return 0;}
+    }
     q_hud();
     if q_fps_on && q_mode==1 && q_fps {
         q_rect_at(584,664,112,30,q_ink,185);
         q_right(q_small,q_numstr(q_fps),637,670,q_teal);q_text(q_small,"FPS",646,670,q_paper);
+    }
+    if q_quality_notice>0 && q_mode==1 {
+        q_rect_at(548,622,184,30,q_ink,220);
+        q_center(q_small,q_quality_label(),640,628,q_gold);
     }
     if q_capture {
         let data=engine_buffer(1280*720*4);
@@ -164,7 +200,7 @@ fn qn_leave() {
 fn qn_setup() {qn_leave();qn_phase=1;return 1;}
 fn q_start() {
     if !qn_phase && !q_mode {q_preview(q_chosen_field(q_solo_mode));}
-    if !qn_phase && !q_mode && q_solo_mode>=0 {
+    if !qn_phase && !q_mode && q_solo_mode>=0 && !q_training() {
         return qn_practice(q_solo_mode,q_solo_team);
     }
     if !gui_relative_mouse(q_window,1) {return 0;}
@@ -187,6 +223,7 @@ fn q_key(key,down,repeat) {
         else {q_exit=1;}
     }else if key==68 {q_full=!q_full;gui_fullscreen(q_window,q_full);}
     else if key==60 {q_fps_on=!q_fps_on;}
+    else if key==61 {q_quality=!q_quality;q_effects(q_live_scene);q_quality_notice=1400;}
     else if key==16 {qs_muted=!qs_muted;}
     else if qn_phase && qn_phase!=4 {return 0;}
     else if q_duel && q_dead() {
@@ -201,7 +238,8 @@ fn q_key(key,down,repeat) {
         if key==4 {q_left=1;}if key==7 {q_right_key=1;}
         if key==26 {q_front=1;}if key==22 {q_back=1;}
         if key==224 || key==6 {q_low=1;}
-        if key==8 {q_use=1;}if key==43 {qn_tab=1;}
+        if key==8 {if q_training() {q_range_clear();}else {q_use=1;}}
+        if key==43 {qn_tab=1;}
         if key==21 {if q_duel {qn_actions=qn_actions|2;}else {q_reload();}}
         if key==44 && !q_jump && !q_low {if q_duel {qn_actions=qn_actions|1;}else {q_jump=1;}}
     }
@@ -209,11 +247,13 @@ fn q_key(key,down,repeat) {
 }
 fn q_input(ev) {
     let kind=gui_event_kind(ev);
+    if kind==GUI_RENDER_RESET {q_text_reset();return q_layout();}
     if kind==GUI_QUIT {q_exit=1;return 1;}
     if gui_event_window(ev)!=q_window {return 0;}
+    if kind==GUI_RESIZE {return q_layout();}
     if kind==GUI_CLOSE {q_exit=1;}
     if kind==GUI_FOCUS && !gui_event_code(ev) && q_mode==1 {q_mode=2;q_release();}
-    if kind==GUI_MOUSE_MOVE || kind==GUI_MOUSE_DOWN {q_mx=gui_event_x(ev);q_my=gui_event_y(ev);}
+    if kind==GUI_MOUSE_MOVE || kind==GUI_MOUSE_DOWN {q_pointer(gui_event_x(ev),gui_event_y(ev));}
     if (q_mode!=1 || qn_phase) && qn_ui_event(ev) {return 1;}
     if kind==GUI_KEY_DOWN || kind==GUI_KEY_UP {
         q_key(gui_event_code(ev),kind==GUI_KEY_DOWN,gui_event_repeat(ev));
@@ -238,7 +278,7 @@ fn q_input(ev) {
 }
 fn q_online(now,dt) {
     // Age the previous frame before installing newly received shots.
-    if qn_phase==4 && !qn_host {qt_tick(dt);}
+    if qn_phase==4 && !qn_host {qt_tick(dt);q_feed_tick(dt);}
     if !qn_offline && qn_phase>=2 {qn_receive(now);}
     if qn_phase==1 && !qnu_join {q_preview(q_chosen_field(qn_game));}
     if qn_phase==3 && !q_net_active {q_preview(qn_field);}
@@ -269,6 +309,7 @@ fn q_run(e) {
         let now=en_clock(q_live_scene);
         carry=carry+render__limit(now-last,0,160000);last=now;
         let dt=carry/1000;carry=carry%1000;q_blend_dt=dt;
+        if q_quality_notice {q_quality_notice=en_max(0,q_quality_notice-dt);}
         if qn_phase {q_online(now/1000,dt);}
         else if !q_mode {q_preview(q_chosen_field(q_solo_mode));}
         else if q_mode==1 || q_mode==3 {
@@ -291,37 +332,42 @@ fn q_run(e) {
                 q_fps_since=end;q_frames=0;
             }
         }
-        let wait=8;if q_mode!=1 && (qn_phase!=4 || qn_offline) {wait=28;}
-        wait=wait-(end-now)/1000;if wait>0 {gui_wait(wait);}
+        // Sleep only for whole milliseconds left in the frame budget.
+        let budget=6000;if q_mode!=1 && (qn_phase!=4 || qn_offline) {budget=28000;}
+        let wait=(budget-(end-now))/1000;if wait>0 {gui_wait(wait);}
     }
     return 1;
 }
 fn main(argc,argv) {
-    h_environment(argc,argv);let menu=0;let aim=0;let mute=0;let bench=0;
+    h_environment(argc,argv);let menu=0;let aim=0;let mute=0;let bench=0;let fast=0;
     let i=1;
     while i<argc {
         let a=load64(argv+i*8);
         if h_equal(a,"--capture") && i+1<argc {i=i+1;q_capture=load64(argv+i*8);}
         if h_equal(a,"--menu") {menu=1;}
         if h_equal(a,"--field") && i+1<argc {
-            i=i+1;q_live_field=render__limit(h_number(load64(argv+i*8)),0,4);
-            if q_live_field>=3 {q_aim_choice=q_live_field;q_solo_mode=3;}
-            else {q_field_choice=q_live_field;}
+            i=i+1;q_live_field=render__limit(h_number(load64(argv+i*8)),0,Q_RANGE);
+            if q_training() {q_solo_mode=Q_TRAINING;}
+            else if q_live_field>=3 {q_aim_choice=q_live_field;q_solo_mode=3;}
+            else {q_solo_mode= -1;q_field_choice=q_live_field;}
         }
+        if h_equal(a,"--training") {q_solo_mode=Q_TRAINING;q_live_field=Q_RANGE;}
         if h_equal(a,"--m4") {q_weapon=1;}
         if h_equal(a,"--aim") {aim=1;}
         if h_equal(a,"--software") {qm_cpu=1;}
         if h_equal(a,"--mute") {mute=1;}
         if h_equal(a,"--benchmark") {bench=1;}
+        if h_equal(a,"--quality") {q_quality=1;}
+        if h_equal(a,"--fast") {fast=1;}
         i=i+1;
     }
+    if q_capture {q_quality=1;}
+    if fast {q_quality=0;}
     let test=q_capture || bench;
     let e=engine_create(1280,720,4096,ENGINE_AUTO);h_assert(e,"renderer initialization");
     h_assert(q_world(e),"scene initialization");
     let w=gui_open("Laituri 09",1280,720,GUI_HIDDEN|GUI_RESIZABLE);
-    // Keep SDL from taking the offscreen renderer's GL context while
-    // compositing the HUD. ENGINE_AUTO still selects the 3D renderer.
-    h_assert(w && gui_canvas_open(w,engine_backend(e)==ENGINE_GL),"SDL window");
+    h_assert(w && q_canvas_open(e,w),"SDL window");
     h_assert(q_hud_open(w) && qn_ui_init(),"SDL2_ttf fonts");
     if test {
         if !menu {q_mode=1;}q_aim=aim*1000;

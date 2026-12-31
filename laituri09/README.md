@@ -2,7 +2,7 @@
 
 Laituri 09 is a first-person game built with the
 [Flexscript engine](https://github.com/J45k4/flexscript/tree/master/libs/engine).
-The game generates its five arenas, characters, weapons and sounds in code.
+The game generates five arenas, a shooting range, characters, weapons and sounds in code.
 Use **Enter** for solo play, **K** to cycle maps, **T** to switch sides and
 **N** to open multiplayer. The in-game menus and player guide are in Finnish.
 See [Build from source](#build-from-source) for Windows, Linux and macOS.
@@ -14,22 +14,29 @@ kautta. Valitse kenttä hiirellä tai **K**-näppäimellä. Vartijat, DM, Pommi 
 Panttivangit pelataan Satamassa, Valimossa tai Kasvihuoneessa. Aim-kentät ovat
 Halli ja Tutka. Molemmissa kaksintaistelijat aloittavat laatikoiden takana.
 
+Oikeassa yläkulmassa näkyy enintään neljä viimeisintä pudotusta, uusin
+ylimpänä. Rivillä näkyvät ampuja, ase ja pudotettu pelaaja. Kultainen
+tähtäin aseen vieressä tarkoittaa pääosumaa. Oma pudotuksesi on merkitty
+turkoosilla viivalla vasemmalla ja kuolemasi punaisella viivalla oikealla.
+Rivi poistuu viiden sekunnin kuluttua tai erän vaihtuessa.
+
 [Käännä peli lähdekoodista](#build-from-source). Käynnistä Linuxissa ja
 Macissa `build/laituri09` ja Windowsissa `build\laituri09.exe`. Pidä
 Windowsissa `SDL2.dll` ja `SDL2_ttf.dll` samassa kansiossa pelin kanssa.
 
 ## Yksinpeli
 
-Valitse päävalikosta pelimuoto, vaikeustaso ja ase. Aloita painamalla
-**Enter**. Kaikki viisi pelimuotoa toimivat ilman verkkoyhteyttä.
+Valitse päävalikosta pelimuoto ja ase. Aloita painamalla **Enter**.
+Kaikki kuusi pelimuotoa toimivat ilman verkkoyhteyttä.
 
-| Pelimuoto | Ketä vastaan pelaat? |
+| Pelimuoto | Tavoite |
 | --- | --- |
 | Vartijat | Pudota yksin viisi vartijaa 100 sekunnissa. Kolme erävoittoa ratkaisee ottelun. |
 | DM | Sinä ja viisi bottia pelaatte kaikki kaikkia vastaan. |
 | Pommi | Punainen asentaa pommin, sininen puolustaa ja purkaa. |
 | Panttivangit | Sininen saattaa panttivangit turvaan, punainen estää pelastuksen. |
 | Aim 1v1 | Kohtaat yhden botin Hallissa tai Tutkassa. |
+| Harjoitus | Harjoittele sarjatulen hallintaa ampumaradalla ilman botteja tai aikarajaa. |
 
 Vaihda pelimuotoa nuolilla **← →** ja vaikeustasoa nuolilla **↑ ↓** tai
 napsauta haluamaasi vaihtoehtoa. Pommi- ja panttivankipeleissä voit valita
@@ -42,6 +49,19 @@ kohteen vieressä. **Tab** näyttää tulostaulun.
 Valitse **Helppo**, **Normaali** tai **Vaikea**. Vaikealla tasolla botit
 reagoivat nopeammin, vaihtavat liikesuuntaa useammin ja ampuvat tarkempia
 sarjoja. Boteilla on kaikilla tasoilla 100 terveyspistettä.
+
+### Ampumarata
+
+Valitse **Harjoitus** ja paina **Enter**. Taulut ovat aloituspaikasta
+katsottuna vasemmalta oikealle 5, 10 ja 15 metrin päässä. Tähtäät aluksi
+keskimmäiseen. Kokeile ensin sarjaa liikuttamatta hiirtä. Vedä seuraavassa
+sarjassa hiirtä alas ja vertaa osumien hajontaa.
+
+**E** tyhjentää taulut ja nollaa laskurit. **R** vaihtaa lippaan.
+Varalippaita riittää, ja osumat säilyvät latauksen ja aseenvaihdon yli.
+Tauluissa näkyvät 512 viimeisintä osumaa. Vasemmassa yläkulmassa näet
+osumat, laukausten määrän, napakympit ja osumatarkkuuden. Punaiseen
+keskiympyrään osunut laukaus on napakymppi.
 
 ## Pelaaminen kavereiden kanssa
 
@@ -119,16 +139,18 @@ Seuraavan erän alussa näkymä palaa omaan hahmoosi.
 | Enter | Aloita, jatka tai siirry seuraavaan erään |
 | WASD ja hiiri | Liiku ja katso ympärillesi |
 | Vasen hiiren painike | Ammu tai pidä pohjassa sarjatulta varten |
-| Oikea hiiren painike | Tähtää pitämällä painike pohjassa |
+| Oikea hiiren painike | Tähtää pitämällä painike pohjassa. Kohde näkyy noin 1,7-kertaisena. |
 | 1 tai 2 | Valitse AK-47 tai M4 |
 | Hiiren rulla tai Q | Vaihda asetta |
 | R | Lataa |
 | Välilyönti | Hyppää |
 | Ctrl tai C | Kyykisty |
 | E pohjassa | Asenna, pura tai ota panttivanki mukaan |
+| E ampumaradalla | Tyhjennä taulut ja nollaa laskurit |
 | Tab pohjassa | Näytä tulostaulu DM-, Pommi-, Panttivangit- ja Aim-peleissä |
 | N | Avaa moninpeli päävalikosta |
 | F3 | Näytä tai piilota FPS-mittari |
+| F4 | Vaihda kuvatilaa pelin aikana tai valikossa |
 | M | Äänet päälle tai pois |
 | F11 | Vaihda koko näytön tilaan tai takaisin |
 | Esc | Avaa valikko ja vapauta hiiri. Yksinpeli pysähtyy, verkko-ottelu jatkuu. Päävalikossa Esc sulkee pelin. |
@@ -137,6 +159,13 @@ Seuraavan erän alussa näkymä palaa omaan hahmoosi.
 FPS-mittari näkyy pelin aikana alhaalla keskellä. Lukema päivittyy noin
 puolen sekunnin välein ja kertoo, montako kuvaa peli piirsi sekunnissa
 kyseisen jakson aikana.
+
+Peli käynnistyy **Nopeus**-tilassa. **Laatu** lisää jälkikäsittelyn ja
+epäsuoran valon varjostuksen. Molemmissa tiloissa varjokartan tarkkuus
+on sama. **F4** vaihtaa tilaa ja näyttää valinnan. 3D-kuva mukautuu
+ikkunan kuvasuhteeseen. Suurissa ikkunoissa peli piirtää 3D-näkymän
+noin 1280 × 720 pikseliä vastaavalla tarkkuudella ja käyttöliittymän
+suoraan ikkunan kokoon.
 
 Tutkassa näkyvät suojat, oma katselusuunta sekä hetkittäin ampuvat
 vastustajat. AK-47 tekee enemmän vahinkoa osumaa kohti. M4 ampuu
@@ -220,8 +249,9 @@ clang++ -std=c++17 -arch arm64 -O3 -fobjc-arc -dynamiclib \
 The Flexscript adapter in `metal.flex` submits retained draw packets to
 `macos/FlexMetal.mm`. The bridge uses the packet layout of the locked SDK.
 Check the layouts against `libs/engine/schedule.flex` when upgrading.
-Metal draws the scene at 1280 × 720 with a 2048 × 2048 shadow map and
-4× MSAA where supported. SDL composites the HUD. If the library or device
+Metal draws the scene at 1280 × 720 with 4× MSAA where supported. F4
+switches the shadow map between 1024 × 1024 in fast mode and 2048 × 2048
+in quality mode. SDL composites the HUD. If the library or device
 is unavailable the game uses the software renderer. Use `--software` to
 select it explicitly on macOS. Compare `--benchmark` and
 `--software --benchmark` and check the reported backend. For a local app
@@ -243,8 +273,13 @@ build/laituri09
 
 ### Launch options
 
+Play and benchmarks default to the fast mode. Use `--quality` for full
+post-processing. Still captures default to quality mode. Pass `--fast`
+with `--capture` to capture the default gameplay settings.
+
 Use `--mute` to disable sound and `--field 0` through `--field 4` to
-select Satama, Valimo, Kasvihuone, Halli or Tutka. Use `--capture` to
+select Satama, Valimo, Kasvihuone, Halli or Tutka. Use `--training`
+or `--field 5` to select the shooting range. Use `--capture` to
 save the scene and HUD as a PNG. A capture waits for the stationary
 preview to finish refining. The game reports the preview method and
 engine backend separately. With the pinned SDK, compatible Linux systems
@@ -254,7 +289,8 @@ rasterization. For headless Linux captures, set `SDL_VIDEODRIVER=dummy`.
 ```sh
 build/laituri09 --field 2 --m4 --aim --capture build/kasvihuone.png
 build/laituri09 --menu --capture build/menu.png
-build/laituri09 --benchmark
+build/laituri09 --training --quality
+build/laituri09 --benchmark --quality
 ```
 
 ## Tarkistukset

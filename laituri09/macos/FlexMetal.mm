@@ -1,4 +1,4 @@
-// macOS FFI adapter for the retained packet in Flexscript 20e5256.
+// macOS FFI adapter for the retained packet in the SDK pinned by flexscript.lock.
 // A device belongs to one scene. Assets are immutable for that lifetime.
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>

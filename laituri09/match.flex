@@ -1,6 +1,9 @@
 import "arena.flex";
 import "sound.flex";
 import "traces.flex";
+import "feed.flex";
+import "hitboxes.flex";
+import "training.flex";
 
 // 0 briefing, 1 live round, 2 pause, 3 result.
 global q_mode=0;
@@ -43,8 +46,12 @@ global q_duel=0;
 global q_victim=0;
 
 fn q_mag() {return q_ammo+q_weapon*16;}
+fn q_range_clear() {
+    q_hits=0;q_shots=0;q_marker=0;q_spark=0;
+    return q_range_reset();
+}
 fn q_round() {
-    qt_reset();
+    qt_reset();q_feed_reset();
     if q_wins==3 || q_losses==3 {q_wins=0;q_losses=0;}
     q_hp=100;q_alive=5;q_time=0;q_trigger=0;q_tap=0;q_aiming=0;q_aim=0;
     q_load=0;q_delay=0;q_flash=0;q_kick=0;q_recovery=0;q_bloom=0;q_hurt=0;q_marker=0;
@@ -53,7 +60,10 @@ fn q_round() {
     q_px=0;q_py=1620;q_pz=17500;q_yaw=0;q_pitch= -2400;
     if q_small_map {q_alive=1;q_pz=9000;}
     store64(q_ammo,30);store64(q_ammo+8,90);store64(q_ammo+16,30);store64(q_ammo+24,90);
-    q_guards();q_mode=1;return 1;
+    if q_training() {
+        q_pitch=0;q_alive=0;gui__zero(q_foes,480);q_range_reset();
+    }else {q_guards();}
+    q_mode=1;return 1;
 }
 fn q_end(won) {
     q_won=won;q_mode=3;q_trigger=0;q_tap=0;q_aiming=0;
@@ -108,17 +118,17 @@ fn q_shoot() {
     let dy=fixed3_sin(pitch);let dz= -fixed3_cos(yaw)*fixed3_cos(pitch)/1000000;
     let limit=65000;if dy<0 {limit=en_min(limit,q_py*1000000/(-dy));}
     let best=q_cover(q_px,q_py,q_pz,dx,dy,dz,limit);let target=0;let head=0;
+    let paper=0;
+    if q_training() {
+        let d=q_range_shot(dx,dy,dz,best);
+        if d<best {best=d;paper=1;q_hits=q_hits+1;q_marker=135;}
+    }
     let i=0;
     while i<5 {
         let b=q_foes+i*96;
         if load64(b+16)>0 {
-            let x=load64(b);let z=load64(b+8);
-            let top=1510;let feet=50;
-            if q_duel {top=load64(b+64)-110;feet=feet+load64(b+72);}
-            let d=q_box(q_px,q_py,q_pz,dx,dy,dz,x-320,x+320,feet,top,z-255,z+255,best);
-            if d<best {best=d;target=b;head=0;}
-            d=q_box(q_px,q_py,q_pz,dx,dy,dz,x-186,x+186,top,top+340,z-180,z+180,best);
-            if d<best {best=d;target=b;head=1;}
+            let hit=qh_target(b,q_duel,q_px,q_py,q_pz,dx,dy,dz,best);
+            if hit<2*best {best=hit/2;target=b;head=hit&1;}
         }
         i=i+1;
     }
@@ -129,10 +139,11 @@ fn q_shoot() {
         let hp=load64(target+16)-38+q_weapon*10;if head {hp=0;}
         store64(target+16,en_max(0,hp));store64(target+40,1000);
         if hp<=0 {
+            if !q_duel {q_guard_kill(0,1+(target-q_foes)/96,q_weapon,head);}
             q_alive=q_alive-1;q_headshot=head;q_frag=950;store64(target+56,1);
             store64(target+48,0);qs_play(5,0);
         }
-    }else if best<65000 {
+    }else if best<65000 && !paper {
         q_spark=110;let t=best-38;
         q_sx=q_px+dx*t/1000000;q_sy=q_py+dy*t/1000000;q_sz=q_pz+dz*t/1000000;
     }
@@ -140,7 +151,7 @@ fn q_shoot() {
     let rise=en_min(83000-q_pitch,(720-245*q_weapon)*(1400-q_aim/2-q_crouch/4)/1000);
     q_recovery=en_min(3500,q_recovery+rise);q_pitch=q_pitch+rise;
     q_yaw=q_yaw+q_rand(401)-200;
-    if !q_duel && !q_alive {q_end(1);}
+    if !q_duel && !q_alive && !q_training() {q_end(1);}
     return 1;
 }
 fn q_bot_tick(b,i,dt) {
@@ -170,7 +181,7 @@ fn q_bot_tick(b,i,dt) {
             let hit=q_rand(100)<chance;qt_guard(i,x,z,hit);
             if hit {
                 q_hp=en_max(0,q_hp-damage-q_rand(6));q_hurt=380;q_attacker=pan;
-                if !q_hp {q_end(0);}
+                if !q_hp {q_guard_kill(i+1,0,2,0);q_end(0);}
             }
             burst=(burst+1)%(3+hard);store64(b+88,burst);
             if hard {
@@ -231,7 +242,8 @@ fn q_player_tick(dt,side,forward,low) {
             q_load=q_load+dt;
             if q_load>=2050-250*q_weapon {
                 let a=q_mag();let n=en_min(load64(a+8),30-load64(a));
-                store64(a,load64(a)+n);store64(a+8,load64(a+8)-n);
+                store64(a,load64(a)+n);
+                if !q_training() {store64(a+8,load64(a+8)-n);}
                 q_load=0;qs_play(3,0);
             }
         }
@@ -242,8 +254,9 @@ fn q_player_tick(dt,side,forward,low) {
     return 1;
 }
 fn q_tick(dt,side,forward,low) {
-    qt_tick(dt);
+    qt_tick(dt);q_feed_tick(dt);
     q_player_tick(dt,side,forward,low);
+    if q_training() {return 1;}
     if q_mode==1 {
         q_time=q_time+dt;q_routes();
         if q_time>=100000 {q_end(0);}

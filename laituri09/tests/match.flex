@@ -28,9 +28,13 @@ fn test_rounds() {
     q_round();h_assert(!q_wins && !q_losses && q_hp==100 && q_alive==5,"new match");
     q_time=99999;q_tick(16,0,0,0);
     h_assert(q_mode==3 && !q_won && q_losses==1,"round timeout");
+    h_assert(!q_feed_entry(0),"a timeout is not a guard kill");
     q_round();let i=0;
     while i<2200 && q_mode==1 {q_tick(16,0,0,0);i=i+1;}
     h_assert(q_mode==3 && !q_hp && q_losses==2,"guards win by damage");
+    let row=q_feed_entry(0);
+    h_assert(row && load8(row+8)>=1 && load8(row+8)<=5 && !load8(row+9) &&
+             load8(row+10)==2 && !load8(row+11) && !q_feed_entry(1),"only the lethal guard shot is listed");
     return 1;
 }
 fn test_difficulty() {
@@ -115,8 +119,12 @@ fn test_solo_aim() {
     q_pz=3000;q_spawn(0,0,-3000);q_delay=0;q_bloom=0;q_recovery=0;
     q_pitch=0;q_yaw=0;q_tap=1;q_tick(16,0,0,0);
     h_assert(q_mode==3 && q_won && !q_alive && q_hits==1,"one elimination wins an Aim round");
-    h_assert(load64(shot+8)==QT_LIFE && load64(shot+56)==-2820,"tracer stops on the opponent");
+    let row=q_feed_entry(0);
+    h_assert(row && !load8(row+8) && load8(row+9)==1 && !load8(row+10) &&
+             load8(row+11)==1 && !q_feed_entry(1),"player headshot on the lone guard");
+    h_assert(load64(shot+8)==QT_LIFE && load64(shot+56)==-2750,"tracer stops on the visor");
     q_round();i=0;
+    h_assert(!q_feed_entry(0),"new guard round clears the kill feed");
     h_assert(!load64(shot+8),"no tracer on the next round");
     while i<700 && !load64(q_foes+48) {q_tick(16,0,0,0);i=i+1;}
     h_assert(q_alive==1 && load64(q_foes+48),"the lone Aim opponent respawns and fires");
@@ -125,6 +133,33 @@ fn test_solo_aim() {
     // test wall is introduced. Covered starts are tested above.
     q_wall_count=0;q_grid_init();test_pressure();test_hard_cover();
     engine_close(e);return 1;
+}
+fn test_guard_ray(x,y) {
+    return qh_target(q_foes,0,x,y,3000,0,0,-1000000,6500);
+}
+fn test_hitboxes() {
+    q_small_map=0;q_wall_count=0;q_grid_init();q_round();q_spawn(0,0,-3000);
+    let miss=2*6500;
+    h_assert(test_guard_ray(0,200)==miss,"shot passes between the shins");
+    let boot=test_guard_ray(122,30);
+    h_assert(boot<miss && !(boot&1),"boot reaches the ground");
+    let shoulder=test_guard_ray(340,1330);
+    h_assert(shoulder<miss && !(shoulder&1) && test_guard_ray(340,900)==miss,
+             "shoulder armour is wider than the waist");
+    h_assert(test_guard_ray(0,1830)==miss,"shot clears the helmet");
+    store64(q_foes+24,90000);
+    h_assert((test_guard_ray(-220,1620)&1) && test_guard_ray(140,1620)==miss,
+             "side view follows the visor and leaves air behind the helmet");
+    store64(q_foes+24,180000);
+    quay_wall(0,-2600,500,50,1900);
+    let wall=q_cover(0,1620,3000,0,0,-1000000,6500);
+    h_assert(wall==5550 && qh_target(q_foes,0,0,1620,3000,0,0,-1000000,wall)==2*wall,
+             "solid cover clips the ray before the visor");
+    // The nearer guard comes second in the target array.
+    q_wall_count=0;q_spawn(1,0,0);q_pz=3000;q_pitch=0;
+    h_assert(q_shoot() && q_victim==q_foes+96 && load64(q_foes+16)==100 &&
+             !load64(q_foes+96+16) && load64(qt_record(0)+56)==250,"nearest guard stops the shot");
+    return 1;
 }
 fn test_incoming_trace(e) {
     h_assert(qt_build(e) && qt_shot(1,0,1620,-5000,0,0,1000000,5000),"incoming shot");
@@ -158,6 +193,6 @@ fn main() {
     while i<12 {q_tick(16,0,0,0);i=i+1;}
     h_assert(q_aim==1000 && q_py>1620,"aim and jump");
     test_rounds();test_difficulty();test_pressure();
-    test_incoming_trace(e);engine_close(e);test_solo_aim();
+    test_incoming_trace(e);engine_close(e);test_solo_aim();test_hitboxes();
     h_print(1,"Laituri 09 match checks passed\n");return 0;
 }

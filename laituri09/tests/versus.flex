@@ -35,10 +35,39 @@ fn vs_shot() {
     store64(qn_slot(0)+64,0);store64(qn_slot(0)+72,0);
     vs_hold(0,32,16);return 1;
 }
+fn vs_hit_pose() {
+    vs_match(0);vs_place(0,0,3500);vs_place(1,0,-3500);
+    let p=qn_slot(1);store64(p+64,0);store64(p+72,0);qn_others(0);
+    // A side ray ahead of the upright helmet catches it when looking down.
+    h_assert(qh_target(q_foes,1,2000,1590,-3810,-1000000,0,0,4000)==8000,"clear of upright helmet");
+    h_assert(qh_target(q_foes,1,0,1765,3500,0,0,-1000000,8000)&1,"standing helmet crown");
+    store64(p+72,-72000);qn_others(0);
+    h_assert(qh_target(q_foes,1,2000,1590,-3810,-1000000,0,0,4000)&1,"helmet follows pitch");
+    store64(p+72,0);store64(p+200,90000);qn_others(0);
+    h_assert(qh_target(q_foes,1,0,1765,3500,0,0,-1000000,8000)==16000,"stride lowers the crown");
+    store64(p+200,0);store64(p+192,335);qn_others(0);
+    h_assert(qh_target(q_foes,1,0,2168,3500,0,0,-1000000,8000)&1,"helmet at jump apex");
+    h_assert(qh_target(q_foes,1,122,200,3500,0,0,-1000000,8000)==16000,"clear below airborne boots");
+    store64(p+192,0);vs_hold(1,16,180);qn_others(0);
+    h_assert(qh_target(q_foes,1,0,1080,3500,0,0,-1000000,8000)&1,"crouched helmet");
+    store64(qn_slot(0)+64,0);store64(qn_slot(0)+72,0);vs_hold(0,32,16);
+    h_assert(load64(qn_slot(0)+224)==1 && load64(p+80)==100,"host shot passes over crouched player");
+    return 1;
+}
 fn vs_deathmatch() {
     vs_match(0);h_assert(qn_capacity()==6,"deathmatch capacity");
+    // Predict the same shot locally before the host processes it.
+    vs_place(0,0,3500);vs_place(1,0,-3500);
+    en_copy(qn_pred,qn_slot(0),512);store64(qn_pred+64,0);store64(qn_pred+72,0);
+    store64(qn_pred+288,32);qn_step_player(0,qn_pred,16,0);
+    h_assert(load64(qn_pred+168) && !q_feed_entry(0),"predicted headshot waits for the host");
     vs_shot();
     h_assert(qn_score(0)==1 && qn_deaths(1)==1 && qn_respawn(1)>0,"host scores one elimination");
+    let row=q_feed_entry(0);
+    h_assert(row && !load8(row+8) && load8(row+9)==1 && !load8(row+10) &&
+             load8(row+11)==1 && !q_feed_entry(1),"one confirmed host headshot");
+    qn_set_name(1,"guest");
+    h_assert(h_equal(row+16,"A") && h_equal(row+32,"B"),"names stay with the kill after a seat changes");
     vs_advance(qn_respawn(1)-1);h_assert(qn_respawn(1)==1,"respawn delay");
     vs_advance(1);h_assert(!qn_respawn(1) && load64(qn_slot(1)+80)==100,"respawn at full health");
     store64(qn_slot(0)+8,9);vs_shot();
@@ -89,6 +118,7 @@ fn vs_sites() {
     vs_place(2,0,0);vs_shot();
     h_assert(load64(qn_slot(2)+80)==100 && !qn_score(0) &&
              !load64(qn_slot(0)+232),"teammates do not take damage or grant points");
+    h_assert(!q_feed_entry(0),"friendly fire stays out of the kill feed");
     return 1;
 }
 fn vs_escort(i) {
@@ -166,6 +196,29 @@ fn vs_lobby() {
     h_assert(!qn_begin(),"no third player in the duel hall");
     return 1;
 }
+fn vs_feed() {
+    let i=1;
+    while i<6 {
+        qn_kill(0,i,i%2,0);
+        if i<5 {q_feed_tick(1);}
+        i=i+1;
+    }
+    i=0;
+    while i<4 {
+        let row=q_feed_entry(i);
+        h_assert(row && load8(row+9)==5-i && load8(row+10)==(5-i)%2 && !load8(row+11),
+                 "four latest eliminations, newest first");
+        i=i+1;
+    }
+    h_assert(!q_feed_entry(4),"oldest elimination evicted");
+    q_feed_tick(4999);
+    let last=q_feed_entry(0);
+    h_assert(last && load64(last)==1 && !q_feed_entry(1),"feed rows expire independently");
+    q_feed_tick(1);h_assert(!q_feed_entry(0),"five-second lifetime");
+    qn_kill(1,0,1,0);qn_new_round();
+    h_assert(!q_feed_entry(0),"new round clears the kill feed");
+    return 1;
+}
 fn vs_full_room() {
     let mode=0;
     while mode<3 {
@@ -179,6 +232,7 @@ fn vs_full_room() {
             h_assert(q_free(q_px,q_pz,0),"all six spawns clear of cover and other players");
             i=i+1;
         }
+        if !mode {vs_feed();}
         mode=mode+1;
     }
     return 1;
@@ -227,7 +281,7 @@ fn main() {
     h_assert(q_clear(qn_site_x(0),qn_site_z(0),2300) &&
              q_clear(qn_site_x(1),qn_site_z(1),2100) &&
              q_clear(qn_site_x(2),qn_site_z(2),2100),"all zones clear");
-    vs_deathmatch();vs_sites();vs_rescue();vs_lobby();vs_full_room();vs_team_dm();
+    vs_deathmatch();vs_hit_pose();vs_sites();vs_rescue();vs_lobby();vs_full_room();vs_team_dm();
     engine_close(e);q_small_map=1;q_wall_count=0;
     e=engine_create(160,90,4096,ENGINE_SOFTWARE);
     h_assert(e && quay_aim_map(e),"duel hall setup");

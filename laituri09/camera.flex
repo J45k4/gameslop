@@ -88,8 +88,10 @@ fn q_camera_view(e,eye,dt) {
     let dx=fixed3_sin(q_view_yaw)*fixed3_cos(q_view_pitch)/1000000;
     let dz= -fixed3_cos(q_view_yaw)*fixed3_cos(q_view_pitch)/1000000;
     let dy=fixed3_sin(q_view_pitch);
+    // Match the 105:62 mouse sensitivity ratio at full aim. Keep the
+    // camera on the shot axis throughout the transition.
     if !engine_camera(e,q_view_x,q_view_y,q_view_z,q_view_x+dx,q_view_y+dy,q_view_z+dz,
-                      1750000+aim*540,20,110000) {return 0;}
+                      1750000+aim*1210,20,110000) {return 0;}
     let visible=q_watch>=0 || !q_dead();
     if !quay_weapon_visible(e,visible) {return 0;}
     if !visible {return 1;}

@@ -169,10 +169,11 @@ fn qn_ui_event(ev) {
         }else if !q_mode {
             if press && key==17 || secondary {qn_setup();return 1;}
             if press && key==14 {return q_next_field(q_solo_mode);}
-            if press && key==79 {q_solo_mode=(q_solo_mode+2)%5-1;return 1;}
-            if press && key==80 {q_solo_mode=(q_solo_mode+5)%5-1;return 1;}
-            if press && key==82 {q_difficulty=(q_difficulty+1)%3;return 1;}
-            if press && key==81 {q_difficulty=(q_difficulty+2)%3;return 1;}
+            if press && key==79 {q_solo_mode=(q_solo_mode+2)%(Q_TRAINING+2)-1;return 1;}
+            if press && key==80 {q_solo_mode=(q_solo_mode+Q_TRAINING+2)%(Q_TRAINING+2)-1;return 1;}
+            if press && q_solo_mode!=Q_TRAINING && (key==82 || key==81) {
+                q_difficulty=(q_difficulty+1+(key==81))%3;return 1;
+            }
             if press && key==23 && q_solo_objective() {q_solo_team=1-q_solo_team;return 1;}
             if click && q_solo_settings(0) {return 1;}
         }

@@ -27,7 +27,7 @@ fn qn_clear() {
         qn_invite=qn_wire+QNT_FRAME;qn_nick=qn_invite+32;qn_local_ammo=q_ammo;
     }
     gui__zero(qn_people,3072);gui__zero(qn_pred,512);gui__zero(qn_wire,QNT_FRAME+208);
-    qt_reset();
+    qt_reset();q_feed_reset();
     qn_coop=0;qn_side=0;qn_level=1;qn_botmask=0;q_watch= -1;
     qn_field=0;qn_allies=2;qn_opponents=3;
     q_ammo=qn_local_ammo;qn_phase=0;qn_me=0;qn_host=0;qn_error=0;qn_winner= -1;
@@ -174,6 +174,43 @@ fn qn_server_receive(now) {
     if qn_phase==3 {qn_balance();if qn_count()>=2 {qn_error=0;}}
     return 1;
 }
+// The last 20 bytes of the header hold the newest kill number and four
+// events, newest first. The low byte packs the two seats, gun and headshot.
+// Older builds leave these bytes zero. Names come from the same snapshot.
+fn qn_write_feed(f) {
+    gui__put32(f+92,q_feed_serial);
+    let age=0;
+    while age<Q_FEED_ROWS {
+        let row=q_feed_entry(age);
+        if row {
+            let i=load8(row+8);let j=load8(row+9);
+            // Never attribute an earlier kill to a replacement player.
+            if qn_present(i) && qn_present(j) && h_equal(row+16,qn_name(i)) && h_equal(row+32,qn_name(j)) {
+                let info=i|(j<<3)|(load8(row+10)<<6)|(load8(row+11)<<7);
+                gui__put32(f+96+4*age,info|(load64(row)<<8));
+            }
+        }
+        age=age+1;
+    }
+    return 1;
+}
+fn qn_read_feed(f) {
+    let latest=gui__u32(f+92);
+    // Apply each new event once, oldest first, even if a frame was skipped.
+    q_feed_serial=en_max(q_feed_serial,latest-Q_FEED_ROWS);
+    while q_feed_serial<latest {
+        let age=latest-q_feed_serial-1;
+        let data=gui__u32(f+96+4*age);let left=data>>8;
+        let i=data&7;let j=(data>>3)&7;
+        if left>0 && left<=Q_FEED_LIFE && i!=j && qn_present(i) && qn_present(j) {
+            let row=qn_kill(i,j,(data>>6)&1,(data>>7)&1);
+            store64(row,left);
+        }else {
+            q_feed_serial=q_feed_serial+1;store64(q_feed_slot(q_feed_serial),0);
+        }
+    }
+    return 1;
+}
 // One 112-byte header, six 152-byte records and six 32-byte shot events.
 // The wire never contains native pointers or renderer handles.
 fn qn_snapshot(f) {
@@ -184,6 +221,7 @@ fn qn_snapshot(f) {
     gui__put32(f+48,qn_fuse);gui__put32(f+52,qn_generation);
     store8(f+84,qn_coop);store8(f+85,qn_side);store8(f+86,qn_level);store8(f+87,qn_botmask);
     store8(f+88,qn_field);store8(f+89,qn_allies);store8(f+90,qn_opponents);
+    if qn_phase==4 {qn_write_feed(f);}
     let i=0;
     while i<6 {
         gui__put32(f+56+4*i,load64(qn_hostages+i*8));
@@ -274,7 +312,7 @@ fn qn_snapshot_read(f) {
     qn_between=qn_bound(f+36,0,3750);qn_roundwin=qn_bound(f+40,-1,1);
     qn_bomb_site=qn_bound(f+44,0,2);qn_planted=qn_bomb_site!=0;
     qn_fuse=qn_bound(f+48,0,35000);
-    if qn_generation!=gui__u32(f+52) {qt_reset();}
+    if qn_generation!=gui__u32(f+52) {qt_reset();q_feed_reset();}
     qn_generation=gui__u32(f+52);
     qn_progress=qn_bound(f+80,0,1000);
     let i=0;
@@ -291,6 +329,7 @@ fn qn_snapshot_read(f) {
     }
     if !qn_present(seat) || !qn_present(0) {return qn_fail("Paikka ei ole käytössä.");}
     if qn_coop && qn_bot_count(qn_side)!=en_min(qn_allies,3-qn_humans()) {return qn_fail("Viallinen bottimäärä.");}
+    if phase==4 {qn_read_feed(f);}
     qn_rescued=qn_saved(0)+qn_saved(1);return 1;
 }
 fn qn_receive(now) {

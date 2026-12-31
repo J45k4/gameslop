@@ -20,16 +20,18 @@ fn qm_open(e) {
     if create && qm_draw && qm_free {qm_device=ffi_call(create,1280,720,load64(e),0,0,0);}
     qm_lib=lib;
     if !qm_device {ffi_close(lib);qm_lib=0;qm_cpu=1;return 0;}
-    engine_resize(e,1280,720);
-    engine_effects(e,ENGINE_SHADOW,2048,1000);
-    engine_profile(e,ENGINE_FULL,16667);
-    return 1;
+    return engine_resize(e,1280,720);
 }
-fn qm_software(e) {
-    engine_fit(e,1280,720);
+fn qm_effects(e) {
+    // The Metal bridge accepts shadow and colour commands, but not the
+    // SDK's separate depth and post passes. Scale the shadow map on F4.
+    if qm_device {
+        engine_effects(e,ENGINE_SHADOW,1024+1024*q_quality,1000);
+        return engine_profile(e,ENGINE_FULL,16667);
+    }
     engine_effects(e,ENGINE_SHADOW|ENGINE_POST,512,1000);
-    engine_profile(e,ENGINE_FAST,16667);
-    return 1;
+    if q_quality {return engine_profile(e,ENGINE_FULL,16667);}
+    return engine_profile(e,ENGINE_FAST,16667);
 }
 fn qm_frame(e) {
     if qm_device {
@@ -38,7 +40,7 @@ fn qm_frame(e) {
         let pixels=ffi_call(qm_draw,qm_device,engine_packet(e),0,0,0,0);
         if pixels {engine_timing(e,en_clock(e)-start);return pixels;}
         h_print(2,"Metal failed, switching to software\n");
-        qm_close();qm_cpu=1;qm_software(e);en_reproject(e,15);
+        qm_close();qm_cpu=1;engine_fit(e,1280,720);qm_effects(e);en_reproject(e,15);
     }
     if !engine_render(e) {return 0;}
     if q_capture {

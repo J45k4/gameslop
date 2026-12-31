@@ -253,6 +253,7 @@ fn nt_custom_host(game) {
                          qt_shot(2,200,1520,1000,0,0,-1000000,1500) &&
                          qt_shot(3,-1200,1820,1000,360000,-480000,-800000,3000),"queue three tracers");
                 qt_tick(7);
+                qn_kill(3,0,0,0);q_feed_tick(125);qn_kill(1,3,1,1);
                 qn_sent=0;
             }
         }else {
@@ -277,9 +278,21 @@ fn nt_traces(seat,seen) {
     if !seen {
         h_assert(load64(bot+8)==QT_LIFE-7,"remote remaining lifetime");
         qt_tick(QT_LIFE);
+        let last=q_feed_entry(0);let prev=q_feed_entry(1);
+        h_assert(last && prev && !q_feed_entry(2),"two eliminations in one snapshot");
+        h_assert(load64(last)==Q_FEED_LIFE && load64(prev)==Q_FEED_LIFE-125,"host feed lifetimes");
+        h_assert(load8(last+8)==1 && load8(last+9)==3 && load8(last+10)==1 && load8(last+11)==1 &&
+                 net_equal(last+16,qn_name(1)),"newest elimination is the guest's M4 headshot");
+        h_assert(load8(prev+8)==3 && !load8(prev+9) && !load8(prev+10) && !load8(prev+11) &&
+                 net_equal(prev+32,"host"),"earlier elimination is the bot's AK shot");
+        q_feed_tick(Q_FEED_LIFE);
+        h_assert(!q_feed_entry(0) && !q_feed_entry(1),"both eliminations expire");
         // The server can only echo this angle in a subsequent snapshot.
         q_yaw=4100+seat;qn_sent=0;
-    }else {h_assert(!load64(bot+8),"repeated shot does not restart an expired tracer");}
+    }else {
+        h_assert(!load64(bot+8),"repeated shot does not restart an expired tracer");
+        h_assert(!q_feed_entry(0),"repeated snapshot does not replay expired eliminations");
+    }
     return 1;
 }
 fn nt_custom_peer(port,game,first) {

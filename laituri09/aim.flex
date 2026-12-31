@@ -158,7 +158,7 @@ fn qa_court(e) {
     return 1;
 }
 
-fn quay_aim_map(e) {
+fn qa_hall(e) {
     qa_ok=1;
     qa_dusk=engine_pbr(e,0x101b2c,60,650,0,0,0);
     qa_frame=engine_pbr(e,0x26374a,200,500,0,0,0);
@@ -175,7 +175,6 @@ fn quay_aim_map(e) {
     engine_sun_colour(e,0xe4eeff);
     engine_emitter(e,0,0,3420,-8440,0xff9967,7200,720,1150);
     engine_emitter(e,1,0,3420,8440,0x82e6ff,7200,720,1150);
-    qa_gate(e,-1,qa_orange,qa_flare);qa_gate(e,1,qa_teal,qa_ice);
     qa_gallery(e,-1);qa_gallery(e,1);
     qa_box(e,0,qa_dusk,0,6530,0,18400,270,23500);
     let i= -4;
@@ -187,6 +186,11 @@ fn quay_aim_map(e) {
     }
     qa_box(e,0,qa_frame,0,5730,0,1150,600,22700);
     qa_box(e,0,qa_led,0,5420,0,180,80,22300);
+    return qa_ok;
+}
+fn quay_aim_map(e) {
+    if !qa_hall(e) {return 0;}
+    qa_gate(e,-1,qa_orange,qa_flare);qa_gate(e,1,qa_teal,qa_ice);
     qa_piece(e,0,qa_frame,engine_drum(e,3590,3110,384,52,80),0,5080,0);
     qa_piece(e,0,qa_led,engine_drum(e,3450,3230,120,34,80),0,4870,0);
     qa_piece(e,0,qa_gold,engine_drum(e,2990,2920,85,13,80),0,5050,0);

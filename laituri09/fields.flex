@@ -5,6 +5,7 @@ import "aim.flex";
 import "foundry.flex";
 import "greenhouse.flex";
 import "radar.flex";
+import "training.flex";
 
 fn quay_field(e,id) {
     q_live_field=id;q_small_map=id>=3;q_wall_count=0;
@@ -13,5 +14,6 @@ fn quay_field(e,id) {
     if id==2 {return quay_greenhouse(e);}
     if id==3 {return quay_aim_map(e);}
     if id==4 {return quay_radar(e);}
+    if id==Q_RANGE {return quay_range(e);}
     return 0;
 }

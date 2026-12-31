@@ -244,7 +244,7 @@ fn qn_spawn(i) {
     return 1;
 }
 fn qn_new_round() {
-    qt_reset();
+    qt_reset();q_feed_reset();
     qn_phase=4;qn_generation=qn_generation+1;qn_countdown=3000;qn_between=0;qn_roundwin= -1;
     qn_bomb_site=0;qn_planted=0;qn_fuse=0;qn_rescued=0;qn_progress=0;q_time=0;
     let i=0;
@@ -323,12 +323,20 @@ fn qn_others(me) {
         else {
             en_vec(b,load64(p+40),load64(p+56),load64(p+80));
             en_vec(b+24,-load64(p+64),load64(p+200),load64(p+152));
-            store64(b+48,load64(p+120));store64(b+64,load64(p+48));
+            // Replace the guard AI fields with pitch, jump height, seat and crouch.
+            store64(b+48,load64(p+120));store64(b+64,load64(p+72));
             let t=load64(p+192);store64(b+72,t*(670-t)/205);store64(b+80,i);
+            store64(b+88,load64(p+184));
         }
         k=k+1;
     }
     return 1;
+}
+fn qn_kill(i,j,gun,head) {
+    let row=q_feed_push(i,j,gun,head);
+    store8(row+12,qn_team(i));store8(row+13,qn_team(j));
+    en_copy(row+16,qn_name(i),16);en_copy(row+32,qn_name(j),16);
+    return row;
 }
 fn qn_damage(p,i) {
     let j=load64(q_victim+80);let other=qn_slot(j);
@@ -339,6 +347,7 @@ fn qn_damage(p,i) {
     let a=load64(other+64);
     store64(other+216,(dx*fixed3_cos(a)+dz*fixed3_sin(a))/en_max(1,q_dist(dx,dz))/12500);
     if !health {
+        qn_kill(i,j,q_weapon,q_headshot);
         store64(other+16,qn_deaths(j)+1);store64(other+24,3000);store64(other+120,0);
         store64(other+296,0);store64(other+336,0);
         store64(p+8,qn_score(i)+1);
@@ -386,7 +395,7 @@ fn qn_step_player(i,p,dt,authority) {
 }
 fn qn_sim(dt) {
     if qn_phase!=4 {return 0;}
-    qt_tick(dt);
+    qt_tick(dt);q_feed_tick(dt);
     let i=0;
     if qn_between {
         // Keep the finishing shot and fall moving without accepting input.

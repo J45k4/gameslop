@@ -95,6 +95,57 @@ fn field_duel() {
     return 1;
 }
 
+fn range_fire(yaw,pitch) {
+    let i=0;while i<20 {q_tick(16,0,0,0);i=i+1;}
+    q_yaw=yaw;q_pitch=pitch;return q_shoot();
+}
+fn field_range() {
+    let e=engine_create(320,180,4096,ENGINE_SOFTWARE);
+    h_assert(e && qn_clear() && quay_field(e,q_chosen_field(Q_TRAINING)) && q_training(),"shooting range");
+    q_grid_init();q_round();
+    h_assert(!q_alive && !qn_phase && q_clear(q_px,q_pz,350),"solo firing line");
+    let i=0;
+    while i<5 {h_assert(!load64(q_foes+96*i+16),"no guards on the range");i=i+1;}
+    h_assert(q_shoot() && q_hits==1 && q_bulls==1 && q_shots==1 &&
+             load64(qt_record(0)+56)==q_range_z(1),"first shot reaches the centre bull");
+    h_assert(q_range_pose(e) && engine_camera(e,0,1620,9000,0,1620,-1000,1750000,20,110000) &&
+             engine_render(e) && engine_visible(e,load64(q_range_nodes)),"persistent hole on paper");
+    h_assert(q_reload(),"reload range rifle");
+    q_time=99999;i=0;
+    while i<150 {q_tick(16,0,0,0);i=i+1;}
+    h_assert(q_mode==1 && !q_load && load64(q_mag())==30 && load64(q_mag()+8)==90 &&
+             !q_marker && q_range_count==1,"unlimited time and reserve, marks survive reloading");
+    i=0;
+    while i<3 {
+        let x=q_range_x(i);let z=q_pz-q_range_z(i);
+        h_assert(render__abs(q_dist(x,z)-5000*(i+1))<=1,"target distance from spawn");
+        h_assert(range_fire(fixed3_atan2_mdeg(x,z),0) && q_bulls==i+2,"all targets reachable");
+        i=i+1;
+    }
+    h_assert(range_fire(0,2000) && q_hits==5 && q_bulls==4,"outer ring hit");
+    h_assert(range_fire(0,6500) && range_fire(0,-30000) && q_spark && q_shots==7 && q_hits==5 &&
+             q_range_count==5 && q_range_pose(e),"blocked and off-paper shots leave no holes");
+    h_assert(q_range_clear() && !q_shots && !q_hits && !q_bulls && !q_range_count &&
+             q_range_pose(e) && engine_render(e) && !engine_visible(e,load64(q_range_nodes)),"clean targets");
+    // Holding fire must use the live recoil curve, including misses above
+    // the paper. Do not silently clamp the spray pattern to the target.
+    q_round();q_trigger=1;i=0;
+    while i<250 {q_tick(16,0,0,0);i=i+1;}
+    q_trigger=0;
+    h_assert(q_shots==30 && q_hits>0 && q_hits<q_shots && q_hits==q_range_count &&
+             q_range_pose(e),"uncompensated full magazine");
+    q_range_clear();i=0;
+    while i<Q_RANGE_MARKS {
+        q_range_shot(0,0,-1000000,65000);i=i+1;
+    }
+    h_assert(q_range_pose(e) && q_range_count==Q_RANGE_MARKS,"fill the impact pool");
+    let nodes=engine_count(e);
+    q_range_shot(30000,0,-1000000,65000);
+    h_assert(q_range_pose(e) && engine_render(e) && q_range_count==Q_RANGE_MARKS+1 && engine_count(e)==nodes &&
+             load64(engine_world_position(e,load64(q_range_nodes)))==300,"reuse the oldest hole");
+    engine_close(e);return 1;
+}
+
 fn main() {
     h_assert(q_alloc() && qn_init(),"simulation storage");
     q_ammo=alloc(32);qs_muted=1;
@@ -108,5 +159,6 @@ fn main() {
         else {q_aim_choice=id;field_duel();}
         engine_close(e);id=id+1;
     }
+    field_range();
     h_print(1,"Laituri 09 field checks passed\n");return 0;
 }

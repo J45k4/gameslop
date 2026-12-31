@@ -22,15 +22,20 @@ global q_aim_choice=3;
 global q_ally_bots=2;
 global q_enemy_bots=3;
 global q_grid_revision=0;
+global Q_TRAINING=4;
+global Q_RANGE=5;
 
+fn q_training() {return q_live_field==Q_RANGE;}
 fn q_field_name(id) {
     if id==1 {return "VALIMO";}
     if id==2 {return "KASVIHUONE";}
     if id==3 {return "HALLI";}
     if id==4 {return "TUTKA";}
+    if id==Q_RANGE {return "AMPUMARATA";}
     return "SATAMA";
 }
 fn q_chosen_field(game) {
+    if game==Q_TRAINING {return Q_RANGE;}
     if game==3 {return q_aim_choice;}
     return q_field_choice;
 }

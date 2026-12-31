@@ -160,8 +160,8 @@ fn qg_walnut(e,p) {
     qg_turn(qg_block(p,0,6,-125,9,17,8,1,qg_iron),-35000,0,0);
     qg_block(p,0,10,-139,6,18,8,2,qg_dark);
     qg_pipe(p,22,-139,7,5,6,qg_iron);
-    qg_block(p,0,19,-139,2,7,2,0,qg_dark);
-    qg_block(p,0,22,-139,2,2,2,0,qg_signal);
+    qg_block(p,0,19,-139,1,7,2,0,qg_dark);
+    qg_block(p,0,22,-139,1,1,2,0,qg_signal);
     qg_block(p,0,16,-38,13,7,24,1,qg_dark);
     qg_block(p,0,20,-28,16,3,5,1,qg_iron);
     i= -1;
@@ -191,13 +191,13 @@ fn qg_carbine(e,p) {
     qg_block(p,0,16,34,31,5,7,2,qg_dark);
     qg_block(p,0,20,-8,24,6,40,2,qg_sand);
     qg_block(p,0,24,-8,21,6,27,2,qg_dark);
-    // Open sight with a stepped shell, recessed blue glass and luminous pip.
+    // The projected dot belongs to the HUD. A second dot on the glass
+    // would move with the weapon and obscure the target during recoil.
     qg_pipe(p,35,-8,14,10,26,qg_iron);
     qg_pipe(p,35,-20,15,10,6,qg_dark);
     qg_pipe(p,35,4,15,10,6,qg_dark);
     qg_pipe(p,35,7,13,11,2,qg_edge);
-    qg_pipe(p,35,-15,10,0,1,engine_surface(e,0x31798c,54,0,250,650));
-    qg_pipe(p,35,-13,1,0,1,engine_pbr(e,0xf53c0a,0,900,0,4000,0));
+    qg_pipe(p,35,-15,10,0,1,engine_surface(e,0x31798c,20,0,250,650));
     qg_block(p,0,49,-7,11,4,12,1,qg_dark);
     qg_pin(p,-14,35,-9,7,qg_dark);qg_pin(p,-16,35,-9,5,qg_iron);
     qg_block(p,-17,35,-9,1,1,6,0,qg_edge);
@@ -331,8 +331,9 @@ fn quay_weapon_pose(e,weapon,kick,reload,bob,aim,flash) {
     let sway=fixed3_sin(bob)*hip/400000;
     let bounce=fixed3_sin(bob*2)*hip/500000;
     let x=68*hip+sway-20*tilt;
-    let y= -46000+(24-weapon*13)*aim+bounce+10*tilt+kick*4;
-    let z= -122000-aim*8+kick*11-tilt*13;
+    // Leave the tip of the iron sight just below the point of impact.
+    let y= -46000+(22-weapon*11)*aim+bounce+10*tilt+kick*4;
+    let z= -122000-aim*39+kick*11-tilt*13;
     if !qg_place(e,qg_mount,x,y,z) {return 0;}
     qg_turn(qg_mount,hip*4+kick*6+tilt*5,hip*11+tilt*16,-hip*6-tilt*54+kick*2);
     return qg_ok;

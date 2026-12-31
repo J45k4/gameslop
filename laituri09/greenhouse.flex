@@ -126,11 +126,13 @@ fn qh_rosette(e,kind) {
     let leaves=19;let steps=7;
     if kind==1 {leaves=14;steps=17;}
     if kind==2 {leaves=10;steps=5;}
-    let count=leaves*steps*12;
+    // At the stem and tip both edges meet the midrib. Each half blade
+    // needs just one triangle in the first and last strips.
+    let count=leaves*(steps-1)*12;
     let data=engine_buffer(count*32);if !data {return 0;}
-    let i=0;
-    while i<count {
-        let blade=i/(steps*12);let ring=blade%4;
+    let i=0;let blade=0;
+    while blade<leaves {
+        let ring=blade%4;
         let a=blade*137508+qy_hash(blade,3)*52;
         let ca=fixed3_cos(a);let sa=fixed3_sin(a);
         let reach=380+ring*117+qy_hash(blade,4)/2;
@@ -153,10 +155,12 @@ fn qh_rosette(e,kind) {
             let len=fixed3_root(slope*slope+reach*reach);
             let nx=slope*ca/len/1000-side*sa/3900;
             let nz=slope*sa/len/1000+side*ca/3900;
-            engine_vertex(data,i+j,x,y-edge*spread/4,z,nx,reach*1000/len,nz,500+edge*side*500,t);
+            if (j>=12 || k>=3) && (j<(steps-1)*12 || k<3) {
+                i=engine_vertex(data,i,x,y-edge*spread/4,z,nx,reach*1000/len,nz,500+edge*side*500,t);
+            }
             j=j+1;
         }
-        i=i+steps*12;
+        blade=blade+1;
     }
     let id=engine_mesh(e,data,count);engine_buffer_free(data,count*32);return id;
 }
@@ -175,15 +179,15 @@ fn qh_palm(e,g,x,y,z,h) {
     qh_grow(e,g,qh_fern,qh_jade,x,y+h+110,z,1390,x*3+49000);
     qh_grow(e,g,qh_foliage,qh_lime,x,y+h+155,z,1130,z*4);return 1;
 }
-fn qh_basket(e,x,z,h) {
-    qh_round(e,0,qh_frame,x,(h+10300)/2,z,19,10300-h);
-    qh_rail(e,0,qh_frame,x,h,x-436,h-790,z,29);
-    qh_rail(e,0,qh_frame,x,h,x+436,h-790,z,29);
-    qh_round(e,0,qh_water,x,h-910,z,447,415);
-    qh_round(e,0,qh_gold,x,h-752,z,498,110);
-    qh_grow(e,0,qh_fern,qh_jade,x,h-731,z,1010,z*44);
-    qh_grow(e,0,qh_foliage,qh_lime,x,h-700,z,760,z*31);
-    qh_grow(e,0,qh_flower,qh_pink,x,h-475,z,725,z*21);return 1;
+fn qh_basket(e,g,x,z,h) {
+    qh_round(e,g,qh_frame,x,(h+10300)/2,z,19,10300-h);
+    qh_rail(e,g,qh_frame,x,h,x-436,h-790,z,29);
+    qh_rail(e,g,qh_frame,x,h,x+436,h-790,z,29);
+    qh_round(e,g,qh_water,x,h-910,z,447,415);
+    qh_round(e,g,qh_gold,x,h-752,z,498,110);
+    qh_grow(e,g,qh_fern,qh_jade,x,h-731,z,1010,z*44);
+    qh_grow(e,g,qh_foliage,qh_lime,x,h-700,z,760,z*31);
+    qh_grow(e,g,qh_flower,qh_pink,x,h-475,z,725,z*21);return 1;
 }
 
 
@@ -239,23 +243,25 @@ fn qh_bed(e,x,z,w,d,h,kind) {
 // A barrel vault with an enamel bow at each bay and continuous purlins.
 // The glazed roof and exterior plantings let the sun through.
 fn qh_atrium(e) {
-    let i=0;
+    // Keep the full-length glazing and purlins out of the local truss bounds.
+    let roof=qh_group(e,0,0,0,0);let i=0;
     while i<=16 {
         let a=i*11250;
         let x=16400*fixed3_cos(a)/1000000;let y=3600+8100*fixed3_sin(a)/1000000;
-        qh_box(e,0,qh_frame,x,y,0,92,114,43000);
+        qh_box(e,roof,qh_frame,x,y,0,92,114,43000);
         if i<16 {
             let u=16400*fixed3_cos(a+11250)/1000000;
             let v=3600+8100*fixed3_sin(a+11250)/1000000;
             qh_exterior=1;
-            let p=qh_box(e,0,qh_window,(x+u)/2,(y+v)/2+48,0,
+            let p=qh_box(e,roof,qh_window,(x+u)/2,(y+v)/2+48,0,
                          fixed3_root((u-x)*(u-x)+(v-y)*(v-y)),20,43000);
             engine_rotation(e,p,0,0,fixed3_atan2_mdeg(v-y,u-x));qh_exterior=0;
-            let z= -21400;
+            let z= -21400;let truss=0;
             while z<=21400 {
-                qh_rail(e,0,qh_chalk,x,y-90,u,v-90,z,222);
-                qh_rail(e,0,qh_frame,x,y-545,u,v-545,z,86);
-                qh_rail(e,0,qh_gold,x,y-545+(i%2)*455,u,v-90-(i%2)*455,z,48);
+                if (z+21400)%(3*5350)==0 {truss=qh_group(e,0,0,0,0);}
+                qh_rail(e,truss,qh_chalk,x,y-90,u,v-90,z,222);
+                qh_rail(e,truss,qh_frame,x,y-545,u,v-545,z,86);
+                qh_rail(e,truss,qh_gold,x,y-545+(i%2)*455,u,v-90-(i%2)*455,z,48);
                 z=z+5350;
             }
         }
@@ -263,31 +269,36 @@ fn qh_atrium(e) {
     }
     let s= -1;
     while s<=1 {
-        let x=s*16300;
-        qh_box(e,0,qh_chalk,x,385,0,420,770,42800);
-        qh_box(e,0,qh_water,x,782,0,520,136,42800);
-        qh_box(e,0,qh_window,x,2200,0,75,2800,42800);
-        qh_box(e,0,qh_frame,x,2440,0,130,96,42800);
-        let z= -21400;
+        let x=s*16300;let wall=qh_group(e,0,0,0,0);
+        qh_box(e,wall,qh_chalk,x,385,0,420,770,42800);
+        qh_box(e,wall,qh_water,x,782,0,520,136,42800);
+        qh_box(e,wall,qh_window,x,2200,0,75,2800,42800);
+        qh_box(e,wall,qh_frame,x,2440,0,130,96,42800);
+        let z= -21400;let hanging=0;let garden=0;
         while z<=21400 {
-            qh_box(e,0,qh_chalk,x,1820,z,306,3640,302);
-            qh_box(e,0,qh_water,x,750,z,464,1500,428);
+            qh_box(e,wall,qh_chalk,x,1820,z,306,3640,302);
+            qh_box(e,wall,qh_water,x,750,z,464,1500,428);
             if z<21400 {
-                qh_box(e,0,qh_frame,x,2100,z+2675,124,3000,95);
-                qh_rail(e,0,qh_chalk,x-s*40,2340,x-s*1130,6370,z,130);
-                qh_round(e,0,qh_gold,s*5320,9530,z,28,2760);
-                qh_round(e,0,qh_frame,s*5320,8020,z,535,268);
-                qh_round(e,0,qh_lamp,s*5320,7882,z,455,39);
-                if z%10700 {qh_basket(e,s*9190,z,5420+qy_hash(z/100,s)*4);}
+                // Two adjacent bays share their lights and a hanging basket.
+                // The outdoor plantings can leave the view independently.
+                if z%10700==0 {
+                    hanging=qh_group(e,0,0,0,0);garden=qh_group(e,0,0,0,0);
+                }
+                qh_box(e,wall,qh_frame,x,2100,z+2675,124,3000,95);
+                qh_rail(e,wall,qh_chalk,x-s*40,2340,x-s*1130,6370,z,130);
+                qh_round(e,hanging,qh_gold,s*5320,9530,z,28,2760);
+                qh_round(e,hanging,qh_frame,s*5320,8020,z,535,268);
+                qh_round(e,hanging,qh_lamp,s*5320,7882,z,455,39);
+                if z%10700 {qh_basket(e,hanging,s*9190,z,5420+qy_hash(z/100,s)*4);}
                 qh_exterior=1;
                 let b=0;
                 while b<4 {
                     let k=qy_hash(b+20,z/100);let m=qh_jade;
                     if k>120 {m=qh_shade;}
-                    qh_grow(e,0,qh_foliage,m,x+s*6000,175,z+630+b*1350,3760+k*10,k*1040);
+                    qh_grow(e,garden,qh_foliage,m,x+s*6000,175,z+630+b*1350,3760+k*10,k*1040);
                     b=b+1;
                 }
-                qh_palm(e,0,x+s*7700,200,z+2800,4190+qy_hash(4,z/100)*12);
+                qh_palm(e,garden,x+s*7700,200,z+2800,4190+qy_hash(4,z/100)*12);
                 qh_exterior=0;
             }
             z=z+5350;
@@ -341,24 +352,24 @@ fn qh_archive(e,z,angle) {
 }
 fn qh_floor(e) {
     let tile=engine_pbr(e,0xffffff,40,645,64,0,qh_map(e,0));
-    let p=engine_plane(e,4100,4300,1,1);
+    let p=engine_plane(e,4100,4300,1,1);let g=qh_group(e,0,0,0,0);
     qh_exterior=1;
-    qh_box(e,0,qh_shade,0,-230,0,66000,205,49000);
+    qh_box(e,g,qh_shade,0,-230,0,66000,205,49000);
     let x= -14350;
     while x<16000 {
         let z= -19350;
-        while z<21000 {qh_place(e,0,p,tile,x,0,z);z=z+4300;}
+        while z<21000 {qh_place(e,g,p,tile,x,0,z);z=z+4300;}
         x=x+4100;
     }
     let s= -1;
     while s<=1 {
-        qh_box(e,0,qh_frame,s*1890,0,0,128,6,42600);
-        qh_box(e,0,qh_gold,s*1740,0,0,62,6,42600);
-        qh_box(e,0,qh_chalk,s*15600,0,0,154,6,42600);
-        qh_box(e,0,qh_water,0,0,s*15100,31200,6,130);
+        qh_box(e,g,qh_frame,s*1890,0,0,128,6,42600);
+        qh_box(e,g,qh_gold,s*1740,0,0,62,6,42600);
+        qh_box(e,g,qh_chalk,s*15600,0,0,154,6,42600);
+        qh_box(e,g,qh_water,0,0,s*15100,31200,6,130);
         let z= -20250;
         while z<21000 {
-            qh_box(e,0,qh_chalk,s*1590,0,z,85,6,760);z=z+1500;
+            qh_box(e,g,qh_chalk,s*1590,0,z,85,6,760);z=z+1500;
         }
         s=s+2;
     }
