@@ -11,3 +11,4 @@
   the result in actual gameplay.
 - Give each game its own top-level folder. Keep its source, assets, tests,
   build tools and player guide together there, as in [laituri09/](laituri09/).
+- make sure you always use latest flexscript version
