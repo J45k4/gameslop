@@ -12,6 +12,7 @@ global q_impact=0;
 global q_full=0;
 global q_exit=0;
 global q_browser=0;
+global q_web_room=0;
 global q_left=0;
 global q_right_key=0;
 global q_front=0;
@@ -161,7 +162,7 @@ fn qn_leave() {
     q_arena(q_chosen_field(q_solo_mode));q_ammo=q_solo_ammo;q_round();q_mode=0;return 1;
 }
 fn qn_setup() {
-    if q_browser {return 0;}
+    if q_browser {q_web_room=1;return 1;}
     qn_leave();qn_phase=1;return 1;
 }
 fn q_start() {

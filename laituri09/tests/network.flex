@@ -1,5 +1,6 @@
 // With no arguments this program runs all roles. Each process owns its own
 // socket state. No window, audio device, LAN interface or fixed port.
+import "../transport.flex";
 import "../network.flex";
 import "../yard.flex";
 import "../aim.flex";

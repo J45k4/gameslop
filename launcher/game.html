@@ -13,8 +13,9 @@
         <p class="description">{{description}}</p>
         <div class="actions">
           <button type="submit" class="play"><svg><use href="#triangle"/></svg>Play now</button>
-          <button type="button" class="download" style="anchor-name: --packages-{{id}}" popovertarget="download-{{id}}" aria-label="Download {{title}}" {{packageView}}>
-            <svg><use href="#download"/></svg>Download<svg class="chevron"><use href="#chevron"/></svg>
+          <button type="submit" class="together" name="multiplayer" value="1" {{multiplayerView}}><svg><use href="#group"/></svg>Multiplayer</button>
+          <button type="button" class="download" style="anchor-name: --packages-{{id}}" popovertarget="download-{{id}}" aria-label="Download {{title}}" title="Download {{title}}" {{packageView}}>
+            <svg><use href="#download"/></svg><span>Download</span><svg class="chevron"><use href="#chevron"/></svg>
           </button>
           <button type="button" class="save enhanced" aria-label="Favorite {{title}}" title="Add to favorites" aria-pressed="false"><svg><use href="#heart"/></svg></button>
         </div>

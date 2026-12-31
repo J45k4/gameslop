@@ -42,6 +42,10 @@ jobs:
           export FLEXSCRIPT_COMPILER="$PWD/launcher/build/seed"
           "$FLEXSCRIPT_COMPILER" launcher/build.flex -o launcher/build/make
           launcher/build/make test
+      - name: Play a WebRTC match between two browser tabs
+        run: |
+          laituri09/build/flex laituri09/tests/browser.flex -o launcher/build/test-browser
+          launcher/build/test-browser google-chrome launcher/build/site/laituri09/index.html
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:

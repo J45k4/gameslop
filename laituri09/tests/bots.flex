@@ -1,4 +1,5 @@
 // Exercise the real practice matches without a window or socket.
+import "../transport.flex";
 import "../camera.flex";
 import "../yard.flex";
 import "../aim.flex";

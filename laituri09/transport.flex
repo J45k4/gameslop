@@ -18,7 +18,6 @@ global qnt_memory=0;
 // then six records. Each record: fd, epoch, RX start/end, TX start/end,
 // eight incoming frames and four outgoing frames. Cap both directions at
 // their larger wire size so a slot never needs to allocate while playing.
-global QNT_FRAME=1216;
 global QNT_SLOT=14640;
 global QNT_RX=48;
 global QNT_TX=9776;

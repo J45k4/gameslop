@@ -1,6 +1,6 @@
 # Laituri 09
 
-**[Open Slop Launcher](https://j45k4.github.io/gameslop/)** · [Play solo in the browser](https://j45k4.github.io/gameslop/laituri09/) · [Download for desktop](https://github.com/J45k4/gameslop/releases/latest)
+**[Open Slop Launcher](https://j45k4.github.io/gameslop/)** · [Play solo](https://j45k4.github.io/gameslop/laituri09/) · [Play together](https://j45k4.github.io/gameslop/laituri09/?multiplayer=1) · [Download for desktop](https://github.com/J45k4/gameslop/releases/latest)
 
 Laituri 09 is a first-person game built with the
 [Flexscript engine](https://github.com/J45k4/flexscript/tree/master/libs/engine).
@@ -15,9 +15,9 @@ See [Build from source](#build-from-source) for Windows, Linux and macOS.
 ja hiirellä tai kosketusnäytöllä. Käännä puhelin vaakatasoon, liiku vasemman
 reunan ohjaimella ja katsele ympärillesi pyyhkäisemällä. Ammu pitämällä
 **Ammu** pohjassa. Vaihda asetta napauttamalla ammuslaskuria.
-Selainversiossa voit pelata kaikkia kuutta yksinpelimuotoa.
-Palaa valikosta pelikirjastoon painamalla **Esc**. Moninpeliä varten
-[lataa työpöytäversio](https://github.com/J45k4/gameslop/releases/latest).
+Selainversiossa voit pelata kaikkia kuutta yksinpelimuotoa ja
+[moninpeliä](https://j45k4.github.io/gameslop/laituri09/?multiplayer=1).
+Palaa päävalikosta pelikirjastoon painamalla **Esc**.
 
 Harjoittele botteja vastaan tai pelaa kavereiden kanssa suoran verkkoyhteyden
 kautta. Valitse kenttä hiirellä tai **K**-näppäimellä. Vartijat, DM, Pommi ja
@@ -76,6 +76,31 @@ keskiympyrään osunut laukaus on napakymppi.
 ## Pelaaminen kavereiden kanssa
 
 Käyttäkää samaa peliversiota. Yksi pelaajista toimii isäntänä.
+
+### Selainversio
+
+Valitse pelikirjastossa **Multiplayer** tai paina päävalikossa **N**.
+Selainpelaajat pelaavat keskenään WebRTC-yhteydellä. Pelissä voi olla
+2–6 pelaajaa, kaksintaistelussa kaksi ja yhteispelissä enintään kolme
+kaveria samalla puolella. Ampumarata on yksinpeliä varten.
+
+1. Isäntä valitsee **Host a game**, kirjoittaa nimensä ja valitsee kentän
+   ja pelimuodon. Valitse **Team up against bots**, jos pelaatte samalla puolella.
+2. Isäntä painaa **Create invite**, kopioi linkin ja lähettää sen yhdelle kaverille.
+3. Kaveri avaa linkin, kirjoittaa nimensä ja painaa **Create reply**.
+   Hän kopioi vastauskoodin painamalla **Copy reply** ja lähettää sen isännälle.
+4. Isäntä liittää koodin kenttään **Reply code** ja painaa **Connect**.
+   Tee jokaiselle seuraavalle pelaajalle uusi kutsu.
+5. Isäntä painaa **Start match** ja muut **Enter match**.
+   Ottelu jatkuu valikossa. Isännän poistuminen sulkee pelin kaikilta.
+
+Pidä välilehti auki. Jaa kutsu ja vastaus yksityisesti, sillä ne voivat
+sisältää IP-osoitteesi. Peli käyttää oletuksena Googlen STUN-palvelua
+yhteyden muodostamiseen. Samassa lähiverkossa voitte valita **Skip STUN
+for local play**. Kaikki verkot eivät salli suoraa yhteyttä, eikä pelillä
+ole TURN-välityspalvelinta.
+
+### Työpöytäversio
 
 1. Isäntä painaa päävalikossa **N** ja valitsee **Luo peli**. Valitse pelimuoto, kenttä
    ja oikealta **Yhdessä botteja vastaan** tai **Pelaajat**. Valitse yhteispelissä
@@ -203,7 +228,12 @@ build/make run
 Run the remaining commands from `laituri09/`. The first build fetches
 the [locked SDK revision](flexscript.lock) into `flexscript/` and compiles
 its desktop compiler into `build/flex`. This revision includes the Windows
-and macOS targets. You can rebuild offline with `build/make` and start
+and macOS targets and [WebRTC data channels](https://github.com/J45k4/flexscript/pull/7).
+The build applies [retained.patch](retained.patch) in a temporary SDK tree
+to preserve the renderer optimizations from the
+[previous pin](https://github.com/J45k4/flexscript/commit/f2c1d11bd86abc3717a141cf7927dda7db3e9c24).
+Remove that patch and its build step once the pin contains both changes.
+You can rebuild offline with `build/make` and start
 `build/laituri09` directly. If you change the lock, move your existing
 `flexscript/` aside before rebuilding. To try a different development SDK
 without touching the pin, use its matching compiler and libraries together.
@@ -218,7 +248,19 @@ Follow the [Slop Launcher build instructions](../launcher/README.md) to
 build the complete Pages site. From this game folder, `build/make web`
 compiles the game and copies the locked SDK's canvas adapter to `build/web/`.
 The web build requires GNU patch. Use `build/make web-test` to run the
-browser simulation tests with Bun.
+browser simulation and WebRTC protocol tests with Bun. To test the packaged
+page with two real browser peers, run the following in this game directory.
+
+```sh
+build/flex tests/browser.flex -o build/browser-test
+build/browser-test chromium build/web/index.html
+```
+
+The SDK provides `import "webrtc";` and the browser device in
+`libs/webrtc/web.js`. The game owns invitations, seats and the authoritative
+match. Desktop TCP and WebRTC exchange the same input and snapshot records.
+The browser test exchanges complete descriptions locally without a STUN server.
+
 To regenerate the six location images with the native engine, run
 `build/make previews` with ImageMagick installed.
 
@@ -236,19 +278,9 @@ Copy-Item .\flexscript\build\SDL2.dll, .\flexscript\build\SDL2_ttf.dll .\build\
 
 ### macOS
 
-On Apple silicon, apply the included SDK fix before generating C++. The
-locked image library would otherwise execute an x86 CPU probe during PNG
-capture. Run these commands once from the game directory on the build host.
-
-```sh
-build/make build
-git -C flexscript apply ../macos-image.patch
-git -C flexscript apply ../macos-render.patch
-```
-
-The render patch skips lighting for hidden opaque triangles in the fast
-software profile and uses integer Newton iteration for square roots. For a
-local Apple silicon build, replace `-O2` below with `-O3 -mcpu=native`.
+The locked SDK includes the software rendering improvements and guards
+x86 kernel calls on Apple silicon. For a local Apple silicon build, replace
+`-O2` below with `-O3 -mcpu=native`.
 
 Run `build/make macos` on Linux or in WSL. Copy the generated `build/*.cpp`
 files and `flexscript/platform/macos/runtime.hpp` to an Intel or Apple

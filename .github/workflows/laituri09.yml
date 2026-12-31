@@ -78,7 +78,6 @@ jobs:
           cp build/laituri09 README.md Laituri09/
           tar -czf dist/Laituri09-linux-x64.tar.gz Laituri09
           build/make windows
-          git -C flexscript apply ../macos-image.patch ../macos-render.patch
           build/make macos
           tar -cf windows.tar build/*.exe flexscript/scripts/install-windows-graphics.ps1
           tar -cf macos.tar build/*.cpp flexscript/platform/macos/runtime.hpp

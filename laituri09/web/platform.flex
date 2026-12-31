@@ -38,7 +38,8 @@ fn gui_focused(w) {return qw_focus;}
 fn gui_relative_mouse(w,active) {return 1;}
 fn gui_fullscreen(w,active) {return syscall(106,active,0,0,0,0,0);}
 
-// No invitation or clipboard access in the solo build.
+// The browser uses real text inputs and explicit clipboard buttons in its
+// WebRTC dialog. Native TCP setup and its clipboard hooks are unused.
 fn gui_text_input(active) {return 0;}
 fn gui_clipboard_read() {return 0;}
 fn gui_clipboard_release(text) {return 0;}

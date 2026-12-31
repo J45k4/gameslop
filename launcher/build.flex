@@ -13,6 +13,7 @@ global count=0;
 global files=0;
 global terms=0;
 global tag=0;
+global together=0;
 
 fn escape_html(s) {
     s=h_replace(s,"&","&amp;");
@@ -30,7 +31,7 @@ fn run_here(dir,args) {
 fn game(id,title,genre,players,language,description,keywords) {
     h_assert(!slug && h_isdir(id) && !h_has(id,"/") && !h_has(id,"."),"invalid game directory");
     h_assert(!h_exists(h_join(output,id)),h_cat("duplicate game ",id));
-    slug=id;details=h_read("launcher/game.html");arenas=h_buffer();files=h_buffer();count=0;
+    slug=id;details=h_read("launcher/game.html");arenas=h_buffer();files=h_buffer();count=0;together=0;
     if h_size(articles) {field("eyebrow","In the library");}else {field("eyebrow","Featured game");}
     field("id",slug);field("title",title);field("genre",genre);
     field("players",players);field("language",language);field("description",description);
@@ -40,6 +41,7 @@ fn game(id,title,genre,players,language,description,keywords) {
     field("version",tag);
     return 1;
 }
+fn multiplayer() {together=1;return 1;}
 fn arena(name,hint) {
     let id=h_int(count);
     let tile=fill(h_read("launcher/arena.html"),"id",slug);
@@ -81,6 +83,8 @@ fn publish_game() {
     details=fill(details,"guide",h_read(h_join(slug,"web/guide.html")));
     let maps="";if !count {maps="hidden";}
     let packages="";if !h_size(files) {packages="hidden";}
+    let online="hidden";if together {online="";}
+    field("multiplayerView",online);
     field("mapView",maps);field("packageView",packages);
     details=fill(details,"arenas",h_data(arenas));
     details=fill(details,"downloads",h_data(files));

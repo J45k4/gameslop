@@ -1,6 +1,7 @@
 // Run inside the SDK Wasm host. Use the same buttons, scancodes and
 // deadlines that the browser sends, including map changes and loss of focus.
 import "../web/game.flex";
+import "web-room.flex";
 
 global test_us=1000000;
 fn frame(ms) {
@@ -59,7 +60,8 @@ fn main() {
     check_field(0);
     press(61);h_assert(q_quality && q_quality_notice,"quality toggle");press(61);
     press(17);frame(16);
-    h_assert(!qn_phase && !qnt_memory,"no desktop networking on Web");
+    h_assert(!qn_phase && !qw_online() && qw_room_step(),"opening setup is offline");
+    qw_room_leave();
     press(16);h_assert(qw_muted(),"mute");press(16);
     click(472,410);h_assert(q_weapon,"select M4");
     h_assert(press(40),"start on the key gesture");frame(16);
@@ -89,7 +91,7 @@ fn main() {
         h_assert(q_mode==1 && qn_game==game && qn_phase==4 && qn_offline && qn_field==field,
             "offline practice");
         i=0;while i<21 {frame(160);i=i+1;}
-        h_assert(!qn_countdown && q_time>0 && !qnt_memory,"bots running");
+        h_assert(!qn_countdown && q_time>0 && !qw_online(),"bots running");
         press(41);t=q_time;frame(100);
         h_assert(q_mode==2 && t==q_time,"pause offline");
         press(42);frame(16);
@@ -102,7 +104,9 @@ fn main() {
     qw_touch(1,0,110,665);qw_touch(0,0,110,665);frame(16);
     h_assert(!q_hits && !q_shots && !q_range_drawn,"clear the range by touch");
     press(41);press(42);press(79);check_field(2);check_touch();check_budget();
-    click(316,540);h_assert(!qw_frame(test_us+1000),"back to launcher");
+    check_rooms();
+    click(316,540);h_assert(qw_room_step() && !qw_online(),"multiplayer menu");
+    qw_room_leave();press(41);h_assert(!qw_frame(test_us+1000),"back to launcher");
     h_print(1,"Web gameplay passed\n");
     return 0;
 }

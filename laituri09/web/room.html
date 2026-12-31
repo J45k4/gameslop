@@ -1,0 +1,70 @@
+<dialog id="room" aria-labelledby="room-title">
+  <div class="room-top">
+    <div class="room-brand">Laituri <b>09</b><span> / </span>Multiplayer</div>
+    <h1 id="room-title">Play together</h1>
+    <button id="leave" type="button" aria-label="Close multiplayer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+  </div>
+  <div class="room-body">
+    <form id="setup" data-show="setup">
+      <div class="switch" aria-label="Choose a role" role="group">
+        <button id="host" type="button" aria-pressed="true">Host a game</button>
+        <button id="join" type="button" aria-pressed="false">Join a game</button>
+      </div>
+      <label>Your name<input id="nickname" maxlength="14" placeholder="Player name" autocomplete="nickname" spellcheck="false" required></label>
+      <div id="options">
+        <div class="pair">
+          <label>Arena<select id="field">
+            <option value="0">Satama</option><option value="1">Valimo</option><option value="2">Kasvihuone</option>
+            <option value="3">Halli</option><option value="4">Tutka</option>
+          </select></label>
+          <label>Mode<select id="mode">
+            <option value="0">Deathmatch</option><option value="1">Bomb</option>
+            <option value="2">Hostage rescue</option><option value="3">Aim duel</option>
+          </select></label>
+        </div>
+        <label class="choice"><input id="coop" type="checkbox">Team up against bots</label>
+        <p id="capacity"></p>
+      </div>
+      <label id="join-link" hidden>Invite from your host
+        <input id="invite-in" type="text" placeholder="Paste an invite link" maxlength="44999" spellcheck="false" autocomplete="off">
+      </label>
+      <p id="discovery">Invites and replies can include your IP address. Share them privately. Google STUN helps players on different networks connect.</p>
+      <label class="choice local"><input id="local" type="checkbox">Skip STUN for local play</label>
+      <button id="create" class="primary" type="submit">Create invite</button>
+    </form>
+    <div id="match" hidden>
+      <div class="match-line"><b id="match-map"></b><span id="match-mode"></span></div>
+      <div id="seats" hidden>
+        <div class="counter">Players <span id="player-count"></span></div>
+        <ul id="roster" aria-live="polite"></ul>
+      </div>
+    </div>
+    <p class="progress" data-show="inviting answering">Gathering connection details…</p>
+    <p class="progress" data-show="connecting">Connecting to the other player…</p>
+    <div data-show="invite reply">
+      <p data-show="invite"><strong>1.</strong> Send this private link to one friend.</p>
+      <p data-show="reply">Send this reply back to the host. Keep this tab open while they connect.</p>
+      <div class="pair outgoing">
+        <input id="outgoing" type="text" aria-label="Connection details" readonly spellcheck="false">
+        <button id="copy" type="button">Copy invite link</button>
+      </div>
+      <span id="copy-result" role="status"></span>
+    </div>
+    <form id="accept" data-show="invite">
+      <label for="reply-in"><strong>2.</strong> Paste their reply here.</label>
+      <div class="pair outgoing">
+        <input id="reply-in" placeholder="Reply code" required autocomplete="off" spellcheck="false" maxlength="44999">
+        <button id="connect" class="primary" type="submit">Connect</button>
+      </div>
+    </form>
+    <p class="progress" data-show="reply">Waiting for the host to connect…</p>
+    <p class="progress" data-show="waiting">Connected. Waiting for the host to start…</p>
+    <p data-show="lobby" id="lobby-info"></p>
+    <button type="button" class="secondary" id="cancel-invite">Cancel invite</button>
+    <button type="button" class="secondary" id="another">Invite another player</button>
+    <button type="button" class="primary" id="start-match">Start match</button>
+    <button type="button" class="primary" data-show="enter" id="enter-match">Enter match</button>
+    <p id="room-error" role="alert" hidden></p>
+    <button type="button" class="quiet" id="leave-room">Leave room</button>
+  </div>
+</dialog>

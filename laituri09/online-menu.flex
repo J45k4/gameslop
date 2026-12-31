@@ -167,7 +167,6 @@ fn qn_ui_event(ev) {
         if q_mode==2 || q_mode==3 {
             if press && key==42 || secondary {qn_leave();return 1;}
         }else if !q_mode {
-            if q_browser && secondary {q_exit=1;return 1;}
             if press && key==17 || secondary {qn_setup();return 1;}
             if press && key==14 {return q_next_field(q_solo_mode);}
             if press && key==79 {q_solo_mode=(q_solo_mode+2)%(Q_TRAINING+2)-1;return 1;}
@@ -185,7 +184,7 @@ fn qn_ui_event(ev) {
     }
     if qn_phase==4 && q_mode==1 {return 0;}
     let enter=press && (key==40 || key==88);
-    if click && q_hot(70,622,468,48) || qn_offline && press && key==42 {qn_leave();return 1;}
+    if click && q_hot(70,622,468,48) || (qn_offline || q_browser) && press && key==42 {qn_leave();return 1;}
     let submit=click && q_hot(70,548,468,60);
     if qn_phase==1 {
         if kind==GUI_TEXT && qnu_focus {return qnu_insert(gui_event_text(ev));}

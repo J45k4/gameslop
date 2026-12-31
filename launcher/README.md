@@ -7,8 +7,10 @@ a starting arena and press **Play now**. The heart saves a game in
 **Favorites**. Both choices stay in local browser storage when available.
 The catalog only fetches the game's WebAssembly when you open it.
 
-[Laituri 09](../laituri09/README.md) runs its solo matches locally in the
-browser. Use its desktop downloads for direct multiplayer.
+[Laituri 09](../laituri09/README.md) runs solo matches locally and supports
+[WebRTC multiplayer](https://j45k4.github.io/gameslop/laituri09/?multiplayer=1).
+Pick a starting arena, choose **Multiplayer** and send a separate invite
+to each friend. Paste the reply from each one before creating the next link.
 
 ## Build and test
 
@@ -26,8 +28,8 @@ launcher/build/make test
 
 The first build fetches the [locked engine](../laituri09/flexscript.lock)
 into `laituri09/flexscript/`. If you already have a different SDK checkout
-there, move it aside first. The web build stages the SDK's Wasm overlay in
-a temporary directory so the native build can use the same checkout.
+there, move it aside first. The build uses a temporary SDK tree for the
+renderer patch and the Wasm overlay, keeping the checkout clean.
 The [WebGL adapter patch](../laituri09/web/webgl.patch) lets the SDK
 use its software renderer when Chromium emulates WebGL with SwiftShader.
 
@@ -39,17 +41,24 @@ Rebuild with `launcher/build/make` to skip the tests.
 [Library tests](tests/library.flex) exercise multiple game records, filters,
 invalid arena choices and saved settings. [Game tests](../laituri09/tests/web.flex)
 run the browser simulation in WebAssembly and check all six modes, arena
-changes, rendering packets, sound, touch input and pausing. The
-[Pages workflow](../.github/workflows/pages.yml) runs both suites on pull
-requests and publishes the tested directory from `master`.
+changes, rendering packets, sound, touch input, pausing and multiplayer
+protocol errors. The [Pages workflow](../.github/workflows/pages.yml)
+also runs a real two-tab WebRTC match before publishing from `master`.
+To repeat the browser test after building, run these commands from the root.
+
+```sh
+laituri09/build/flex laituri09/tests/browser.flex -o launcher/build/test-browser
+launcher/build/test-browser chromium launcher/build/site/laituri09/index.html
+```
 
 ## Register another game
 
 1. Give the game its own top-level directory. In its `catalog.flex`, call
    `game` with the directory name and search metadata, then `publish_game`.
    [Laituri 09's entry](../laituri09/catalog.flex) shows the format.
-2. Add optional `arena` and `download` calls between them. The arena index
-   is passed in `?arena=0`, `?arena=1` and so on. Desktop downloads use the
+2. Add optional `arena`, `multiplayer()` and `download` calls between them.
+   The Multiplayer button opens the game with `?multiplayer=1`.
+   The arena index is passed in `?arena=0`, `?arena=1` and so on. Desktop downloads use the
    release tag in the game's `VERSION` file.
 3. Put the short player guide in `web/guide.html`. Provide `web` and
    `web-test` targets in the game's `build.flex`. They should produce a

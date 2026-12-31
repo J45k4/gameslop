@@ -1,7 +1,7 @@
-// Input-only TCP clients. The host owns the clock, world, damage and goals.
-// The first packet joins a room. No socket is opened on the main menu.
+// Input-only clients. The host owns the clock, world, damage and goals.
+// The entry point supplies the qnet_* transport (desktop TCP or WebRTC).
 import "versus.flex";
-import "transport.flex";
+global QNT_FRAME=1216;
 global QN_MAGIC=0x51303905;
 global qn_wire=0;
 global qn_invite=0;

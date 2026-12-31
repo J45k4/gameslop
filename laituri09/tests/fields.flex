@@ -1,6 +1,7 @@
 // Build each arena in a fresh scene, keeping the simulation alive across
 // switches so stale cover, guard records and cached routes are observable.
 import "../fields.flex";
+import "../transport.flex";
 import "../network.flex";
 
 fn field_starts() {

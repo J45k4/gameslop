@@ -1,7 +1,9 @@
-// Laituri 09 browser entry points. All modes run locally against bots.
+// Laituri 09 browser entry points. Solo and WebRTC share the match simulation.
 import "engine";
 import "platform.flex";
+import "rtc-transport.flex";
 import "../play.flex";
+import "room.flex";
 import "touch.flex";
 
 global qw_carry=0;
@@ -27,7 +29,10 @@ fn qw_live() {
     // simulation tick sets q_mode, too late to request browser mouse lock.
     return q_mode==1 || (qn_phase==4 && !q_net_active);
 }
-fn qw_animating() {return qw_live() || q_mode==3 && (q_feed_entry(0) || q_fall_ms<1000 && !q_hp);}
+fn qw_animating() {
+    if qw_online() && qn_phase==4 && !qwr_enter {return 1;}
+    return qw_live() || q_mode==3 && (q_feed_entry(0) || q_fall_ms<1000 && !q_hp);
+}
 fn qw_event(kind,key,x,y,dx,dy,button) {
     if kind==GUI_FOCUS {qw_focus=key;if !key {qw_release_touches();}}
     en_vec(qw_ev,kind,q_window,key);
@@ -47,18 +52,24 @@ fn qw_audio(n) {
 }
 fn qw_muted() {return qs_muted;}
 fn qw_fullscreen(active) {q_full=active;return 1;}
-fn qw_frame(now) {
-    if q_exit {return 0;}
+fn qw_advance(now) {
+    let previous=qn_phase;
     if !qw_now {qw_now=now;q_fps_since=now;}
     qw_carry=qw_carry+render__limit(now-qw_now,0,160000);qw_now=now;
     let dt=qw_carry/1000;qw_carry=qw_carry%1000;
-    q_advance(now,dt);q_count_frame(now);
+    q_advance(now,dt);qw_room_tick(previous);
+    return 1;
+}
+fn qw_frame(now) {
+    if q_exit {return 0;}
+    qw_advance(now);q_count_frame(now);
     if q_mode==1 {qw_budget(q_live_scene);}else {qw_slow=0;}
     if !qw_live() {qw_release_touches();}
     h_assert(q_view(q_live_scene),"could not pose the arena");
     return q_live_scene;
 }
 fn qw_overlay() {
+    if qw_room_step() {return 0;}
     q_overlay();
     if qw_touch_mode && q_mode==1 {qw_controls(1,0,0);}
     return 1;

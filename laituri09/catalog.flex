@@ -1,8 +1,9 @@
 // Browser arena IDs are the zero-based order used by quay_field().
 fn catalog_laituri09() {
-    game("laituri09","Laituri 09","First-person shooter","Single player","Finnish",
-        "Take on the dock patrol across five arenas. Rescue hostages, face bots in a deathmatch or practice at the shooting range.",
-        "fps solo bots vartijat dm deathmatch pommi bomb panttivangit hostages aim duel 1v1 harjoitus training");
+    game("laituri09","Laituri 09","First-person shooter","1–6 players","Finnish",
+        "Face the dock patrol solo or invite friends to five arenas. Team up against bots, rescue hostages or settle a rivalry in a duel.",
+        "fps single player solo multiplayer online co-op webrtc bots vartijat dm deathmatch pommi bomb panttivangit hostages aim duel 1v1 harjoitus training");
+    multiplayer();
     arena("Satama","Cargo port");
     arena("Valimo","Foundry");
     arena("Kasvihuone","Greenhouse");

@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#0d0f12">
 <title>Laituri 09 · Slop Launcher</title>
 <link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="room.css">
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;font:15px system-ui,sans-serif;background:#070809;color:#f6f7fa}
@@ -39,7 +40,9 @@ em{color:#ff752d}
 <header>
   <a id="library" href="../"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Library</a>
   <strong>Laituri 09</strong>
-  <span>Enter to start · Esc to pause</span>
+  <span id="hint">Enter to start · Esc to pause</span>
+  <span id="online" hidden></span>
+  <button type="button" id="multiplayer" title="Multiplayer (N)" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 5a3.5 3.5 0 0 1 0 6.5m2 3.6a5 5 0 0 1 4 5V21"/></svg>Multiplayer</button>
   <button type="button" id="sound" title="Toggle sound (M)" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5z"/><path class="waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg></button>
   <button type="button" id="full" title="Toggle fullscreen (F11)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button>
 </header>
@@ -51,6 +54,7 @@ em{color:#ff752d}
   </div>
   <div id="status" role="status"><strong>LAITURI <em>09</em></strong><span>Loading game…</span><a href="./" hidden>Try again</a></div>
   <div id="note" role="status" hidden></div>
+  <!-- room -->
 </main>
 <script type="module">
 // Browser I/O only. The Flexscript module owns the menu, hit testing,
@@ -63,8 +67,183 @@ const fonts = ["", "bold 16px monospace", "bold 16px Arial", "19px Arial",
 const decoder = new TextDecoder()
 let game, device, app, dirty = true, busy = true, audio, audioEnd = 0, pending = false
 function string(at) {
+    at=Number(at)
+    if (!at) return ""
     const bytes = new Uint8Array(app.memory.buffer)
     return decoder.decode(bytes.subarray(at, bytes.indexOf(0,at)))
+}
+// Browser bindings for the Flexscript room. Only an explicit submit starts ICE.
+const room=$("room"), configuration={iceServers:[]}, encoder=new TextEncoder()
+function readInvite() {
+    if (!location.hash.startsWith("#join=")) return false
+    $("invite-in").value=location.hash.slice(6)
+    history.replaceState(null,"",location.pathname+location.search)
+    return true
+}
+const invited=readInvite()
+let rtc, lastStep="", roster=""
+function writeInput(ptr,limit,value) {
+    const data=new Uint8Array(app.memory.buffer,Number(ptr),Number(limit))
+    const text=value.trim(), {read,written}=encoder.encodeInto(text,data.subarray(0,-1))
+    data[read===text.length ? written : 0]=0
+}
+function nonce() { return crypto.getRandomValues(new BigUint64Array(1))[0] }
+function role(join) {
+    $("join").setAttribute("aria-pressed",String(join))
+    $("host").setAttribute("aria-pressed",String(!join))
+    $("options").hidden=join
+    $("join-link").hidden=!join
+    $("invite-in").required=join
+    $("create").textContent=join?"Create reply":"Create invite"
+}
+function preview() {
+    room.style.setProperty("--preview","url(assets/arena-"+$("field").value+".webp)")
+    $("capacity").textContent=string(game.qw_capacity_label(BigInt($("mode").value),BigInt($("coop").checked)))
+}
+function updateRoom() {
+    const step=string(game.qw_room_step())
+    const hide=!game.qw_can_open()
+    if ($("multiplayer").hidden!==hide) $("multiplayer").hidden=hide
+    const playing=!!game.qw_in_match()
+    if ($("online").hidden===playing) $("online").hidden=!playing
+    if ($("hint").hidden!==hide) $("hint").hidden=hide
+    if (playing) {
+        const status="WebRTC · "+game.qn_humans()+" / "+game.qw_capacity()+" players"
+        if ($("online").textContent!==status) $("online").textContent=status
+    }
+    if (step!==lastStep) {
+        lastStep=step;dirty=true
+        if (!step) {
+            room.close();hud.focus();return
+        }
+        unlock()
+        const setup=step==="setup", host=!!game.qw_hosting()
+        const titles={setup:"Play together",inviting:"Creating invite",invite:"Invite a friend",
+            answering:"Preparing reply",reply:"Send your reply",connecting:"Connecting",
+            waiting:"You're in",lobby:"Private lobby",enter:"Match started"}
+        $("room-title").textContent=titles[step]
+        for (const el of room.querySelectorAll("[data-show]")) el.hidden=!el.dataset.show.split(" ").includes(step)
+        $("match").hidden=setup
+        $("seats").hidden=!host && step!=="waiting" && step!=="enter"
+        $("cancel-invite").hidden=!host || step==="lobby"
+        $("leave").hidden=!setup
+        $("leave-room").hidden=setup
+        $("create").disabled=!rtc.available
+        $("field").value=String(game.qw_field())
+        $("mode").value=String(game.qw_mode())
+        preview()
+        $("match-map").textContent=$("field").selectedOptions[0].text
+        $("match-mode").textContent=$("mode").selectedOptions[0].text+(game.qw_coop()?" · Co-op":"")
+        $("reply-in").value="";$("outgoing").value="";$("copy-result").textContent=""
+        if (step==="invite" || step==="reply") {
+            const code=string(game.qw_signal())
+            const link=new URL("./",location.href)
+            link.searchParams.set("arena",game.qw_field())
+            link.hash="join="+code
+            $("outgoing").value=host?link.href:code
+            $("copy").textContent=host?"Copy invite link":"Copy reply"
+        }
+        if (!room.open) room.showModal()
+        room.scrollTop=0
+    }
+    if (!step) return
+    const error=string(game.qw_notice())
+    if ($("room-error").textContent!==error) {
+        $("room-error").textContent=error;$("room-error").hidden=!error
+    }
+    const lobby=step==="lobby"
+    $("another").hidden=!lobby || !!game.qw_full()
+    $("start-match").hidden=!lobby || !game.qw_can_start()
+    if ($("seats").hidden || step==="setup") return
+    const players=[]
+    for (let i=0n;i<6n;i++) {
+        const name=string(game.qw_player(i))
+        if (name) players.push(name+(i===game.qw_self()?" · You":i===0n?" · Host":""))
+    }
+    const key=JSON.stringify([step,players,Number(game.qw_capacity())])
+    if (key===roster) return
+    roster=key
+    $("lobby-info").textContent=string(game.qw_lobby_label())
+    $("another").textContent=players.length>1?"Invite another player":"Create invite"
+    $("player-count").textContent=players.length+" / "+game.qw_capacity()
+    $("roster").replaceChildren(...players.map(name=>{
+        const item=document.createElement("li");item.textContent=name;return item
+    }))
+}
+function bindRoom() {
+    const refresh=()=>{dirty=true;rtc.pump();updateRoom()}
+    const leave=()=>{game.qw_room_leave();refresh()}
+    const open=()=>{game.qw_room_open();refresh()}
+    $("multiplayer").onclick=open
+    $("leave").onclick=leave;$("leave-room").onclick=leave
+    room.oncancel=e=>{e.preventDefault();if (!game.qw_online()) leave()}
+    $("host").onclick=()=>{role(false);game.qw_clear_notice()}
+    $("join").onclick=()=>{role(true);game.qw_clear_notice()}
+    room.oninput=()=>game.qw_clear_notice()
+    // A new invitation for the current arena can be a same-document navigation.
+    window.addEventListener("hashchange",()=>{
+        if (!readInvite()) return
+        role(true)
+        if (game.qw_can_open()) open()
+        else message("Return to the menu and choose Multiplayer to use the new invite.")
+    })
+    $("field").onchange=()=>{
+        $("mode").value=String(game.qw_mode_for_field(BigInt($("field").value),BigInt($("mode").value)))
+        preview()
+    }
+    $("mode").onchange=()=>{
+        $("field").value=String(game.qw_field_for_mode(BigInt($("field").value),BigInt($("mode").value)))
+        preview()
+    }
+    $("coop").onchange=preview
+    $("outgoing").onclick=e=>e.target.select()
+    $("copy").onclick=async()=>{
+        try {
+            await navigator.clipboard.writeText($("outgoing").value)
+            $("copy-result").textContent="Copied to clipboard"
+        } catch {
+            $("outgoing").focus();$("outgoing").select()
+            $("copy-result").textContent="Copy the selected text and send it privately."
+        }
+    }
+    $("setup").onsubmit=e=>{
+        e.preventDefault()
+        configuration.iceServers=$("local").checked?[]:[{urls:"stun:stun.l.google.com:19302"}]
+        writeInput(game.qw_name_buffer(),32,$("nickname").value)
+        if ($("options").hidden) {
+            writeInput(game.qw_text_buffer(),game.qw_text_limit(),$("invite-in").value)
+            game.qw_paste(0n)
+        } else game.qw_host(BigInt($("field").value),BigInt($("mode").value),BigInt($("coop").checked),nonce())
+        if (game.qw_online()) {
+            $("invite-in").value=""
+            try {localStorage.setItem("laituri09.name",$("nickname").value.trim())} catch {}
+        }
+        refresh()
+    }
+    $("accept").onsubmit=e=>{
+        e.preventDefault()
+        writeInput(game.qw_text_buffer(),game.qw_text_limit(),$("reply-in").value)
+        game.qw_paste(1n);refresh()
+    }
+    $("cancel-invite").onclick=()=>{game.qw_cancel_invite();refresh()}
+    $("another").onclick=()=>{game.qw_invite(nonce());refresh()}
+    function play(event) {
+        wakeAudio()
+        if (event.pointerType==="touch" || matchMedia("(pointer:coarse)").matches) game.qw_touch_ready()
+        const started=event.currentTarget===$("start-match")?game.qw_begin():game.qw_enter()
+        refresh()
+        if (started && event.pointerType!=="touch" && !matchMedia("(pointer:coarse)").matches) capture()
+    }
+    $("start-match").onclick=play;$("enter-match").onclick=play
+    try { $("nickname").value=localStorage.getItem("laituri09.name")||"" } catch {}
+    role(invited)
+    if (invited || new URLSearchParams(location.search).get("multiplayer")==="1") open()
+    // Background tabs can lose animation frames while players share links.
+    setInterval(()=>{
+        if (!document.hidden || busy || !game.qw_online()) return
+        game.qw_advance(BigInt(Math.round(performance.now()*1000)))
+        rtc.pump();dirty=true
+    },100)
 }
 function color(rgb,alpha=255) {
     return "#" + (rgb*256 + alpha).toString(16).padStart(8,"0")
@@ -145,6 +324,7 @@ const keys={Enter:40,NumpadEnter:40,Escape:41,Backspace:42,Tab:43,Space:44,F3:60
 for(let i=0;i<26;i++) keys["Key"+String.fromCharCode(i+65)]=4+i
 for(let i=1;i<=9;i++) keys["Digit"+i]=29+i
 function keyboard(event) {
+    if (room.open) return
     const key=keys[event.code]
     if (!key || event.metaKey || event.altKey || busy) return
     if (!game.qw_live() && (key===43 || (event.target.closest("button,a") && [40,44].includes(key)))) return
@@ -154,6 +334,7 @@ function keyboard(event) {
     send(event.type==="keydown"?5:6,key)
 }
 function mouse(event) {
+    if (room.open) return
     if (!game || (event.target!==hud && event.type!=="mouseup")) return
     if (event.type==="mousedown") { hud.focus(); wakeAudio() }
     const box=hud.getBoundingClientRect()
@@ -202,7 +383,10 @@ function bind() {
     document.onfullscreenchange=()=>game.qw_fullscreen(document.fullscreenElement?1n:0n)
     $("full").onclick=()=>{hud.focus();fullscreen()}
     $("sound").onclick=()=>{hud.focus();wakeAudio();send(5,16);send(6,16)}
-    window.onpagehide=()=>{send(4,0);audio?.suspend().catch(()=>{})}
+    window.onpagehide=event=>{
+        send(4,0);audio?.suspend().catch(()=>{})
+        if (!event.persisted) rtc.close()
+    }
 }
 function fail(error) {
     console.error(error)
@@ -213,20 +397,23 @@ function fail(error) {
     status.hidden=false
 }
 async function boot() {
-    const [{instantiateFlexscript},{connectEngine},response]=await Promise.all([
-        import("./wasm-host.js"),import("./web.js"),fetch("./game.wasm")])
+    const [{instantiateFlexscript},{connectEngine},{connectWebRTC},response]=await Promise.all([
+        import("./wasm-host.js"),import("./web.js"),import("./webrtc.js"),fetch("./game.wasm")])
     if (!response.ok) throw Error("Game download "+response.status)
     app=await instantiateFlexscript(await response.arrayBuffer(),{syscall,stderr:b=>console.error(decoder.decode(b))})
     game=app.exports
     const id=new URLSearchParams(location.search).get("arena")
     const field=/^[0-9]+$/.test(id) && id.length<=3?BigInt(id):0n
     if (!game.qw_open(field)) throw Error("Game initialization")
-    bind()
+    rtc=connectWebRTC(app.instance,{configuration,label:"laituri09"})
+    bind();bindRoom()
     async function frame(now) {
         try {
-            if (dirty || game.qw_animating() || device?.refining) {
+            const time=BigInt(Math.round(now*1000))
+            const redraw=dirty || game.qw_animating() || device?.refining || !device
+            if (redraw) {
                 dirty=false
-                const sceneId=game.qw_frame(BigInt(Math.round(now*1000)))
+                const sceneId=game.qw_frame(time)
                 if (!sceneId) { location.replace($("library").href); return }
                 if (!device) {
                     busy=true;status.hidden=false
@@ -239,6 +426,11 @@ async function boot() {
                 status.hidden=true
                 $("sound").setAttribute("aria-pressed",String(!!game.qw_muted()))
                 if (!game.qw_live()) unlock()
+            } else if (game.qw_online()) game.qw_advance(time)
+            // A pause-menu action can close the final handle in this frame.
+            if (redraw || game.qw_online() || room.open) {
+                rtc.pump()
+                updateRoom()
             }
             stream()
             requestAnimationFrame(frame)

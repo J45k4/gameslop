@@ -1,5 +1,6 @@
 // Laituri 09 — solo practice and direct multiplayer in a cargo terminal.
 import "engine";
+import "transport.flex";
 import "play.flex";
 import "sdl.flex";
 import "metal.flex";

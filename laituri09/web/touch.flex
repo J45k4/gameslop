@@ -6,6 +6,7 @@ global qw_move= -1;
 global qw_look= -2;
 global qw_fire= -3;
 global qw_aim= -4;
+fn qw_touch_ready() {qw_touch_mode=1;return 1;}
 
 fn qw_release_touches() {
     if qw_contacts {h_zero(qw_contacts,256);}

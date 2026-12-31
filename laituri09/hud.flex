@@ -244,8 +244,7 @@ fn q_menu() {
     }
     q_text(q_small,"ASE",70,396,0xc0cfd7);q_choice(204,0);q_choice(410,1);
     qnu_button(70,448,536,60,button,"ENTER  >",1);
-    if !q_mode && q_browser {qnu_button(70,520,536,48,"PELIKIRJASTO","ESC  >",0);}
-    else if !q_mode {qnu_button(70,520,536,48,"MONINPELI","N  >",0);}
+    if !q_mode {qnu_button(70,520,536,48,"MONINPELI","N  >",0);}
     else {qnu_button(70,520,536,48,"PÄÄVALIKKO","BACKSPACE",0);}
     return q_solo_keys();
 }

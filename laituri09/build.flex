@@ -15,6 +15,7 @@ fn sdk_prepare() {
         sdk_git(stage,h_args("git","init","-q",0,0,0));
         let paths=h_args("git","sparse-checkout","set","compiler","lib","libs");
         h_add(paths,"platform");h_add(paths,"scripts");h_add(paths,"vm");h_add(paths,"keys");
+        h_add(paths,"tests/monolith");
         sdk_git(stage,paths);
         sdk_git(stage,h_args("git","fetch","--no-tags","--depth=1","https://github.com/J45k4/flexscript.git",rev));
         sdk_git(stage,h_args("git","checkout","-q","--detach",rev,0));
@@ -45,19 +46,26 @@ fn compile_game(source,name,target) {
     h_ok(args);
     return out;
 }
-// Apply the browser overlay in a disposable tree. The native SDK is also
-// used for release packaging and must never be patched by a web build.
-fn game_web(test) {
+// Keep the renderer from the previous SDK pin (Flexscript PR #6) until it
+// lands upstream. Neither the native nor Wasm build edits the SDK checkout.
+fn sdk_stage(web) {
     let stage=h_temp();
     h_ok(h_args("cp","-aL","flexscript/lib","flexscript/libs",stage,0));
-    h_ok(h_args("cp","-aL","flexscript/platform/wasm/.",stage,0,0));
+    if web {h_ok(h_args("cp","-aL","flexscript/platform/wasm/.",stage,0,0));}
+    else {h_ok(h_args("cp","-aL","flexscript/scripts","flexscript/platform","flexscript/keys",stage));}
+    h_check(h_wait(h_spawn(h_args("git","apply",h_absolute("retained.patch"),0,0,0),"",stage)),0,0);
     h_setenv("FLEXSCRIPT_LIB",h_join(stage,"libs"));
+    return stage;
+}
+fn game_web(test) {
+    let stage=sdk_stage(1);
     let dir="build/web";h_remove(dir);h_mkdir(dir);
     h_ok(h_args("cp","-R","assets",dir,0,0));
     compile_game("web/main.flex","web/game","wasm32");
     if test {compile_game("tests/web.flex","test-web","wasm32");}
     h_remove(stage);
-    let files=h_args("cp","web/index.html","flexscript/platform/wasm-host.js",0,0,0);
+    h_save(h_join(dir,"index.html"),h_replace(h_read("web/index.html"),"<!-- room -->",h_read("web/room.html")));
+    let files=h_args("cp","web/room.css","flexscript/platform/wasm-host.js",0,0,0);
     let bridge=h_args("web.js","webgl.js","webgpu.js","web-fps.js","web-rays.js","rays.wgsl");
     h_add(bridge,"passes.js");
     let i=0;
@@ -65,6 +73,7 @@ fn game_web(test) {
         h_add(files,h_join("flexscript/libs/engine",h_at(bridge,i)));i=i+1;
     }
     h_add(files,dir);h_ok(files);
+    h_ok(h_args("cp","flexscript/libs/webrtc/web.js",h_join(dir,"webrtc.js"),0,0,0));
     // Apply the CPU driver guard to the deployed adapter only.
     h_ok(h_args("patch","--batch","--fuzz=0","--no-backup-if-mismatch",h_join(dir,"webgl.js"),"web/webgl.patch"));
     if test {
@@ -115,13 +124,16 @@ fn main(argc,argv) {
         "usage: build/make [build|run [options]|test|windows|macos|web|web-test|previews]");
     h_mkdir("build");sdk_prepare();
     if web {return game_web(h_equal(mode,"web-test"));}
+    let stage=sdk_stage(0);
     if previews {
         let tool=compile_game("web/previews.flex","previews",0);
+        h_remove(stage);
         h_print(1,h_out(h_ok(h_args(tool,0,0,0,0,0))));
         return 0;
     }
     let game=compile_game("main.flex","laituri09",target);
     if test || target {game_tests(target);}
+    h_remove(stage);
     if run {
         store64(argv+8,game);
         syscall(59,game,argv+8,h_env,0,0,0);

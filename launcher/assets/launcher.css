@@ -101,7 +101,9 @@ h1 img { display: block; width: clamp(358px,35cqw,530px); height: auto; max-widt
 }
 .actions .play, .play { color: #121b09; background: var(--lime); border-color: transparent; padding-inline: clamp(30px,3cqw,55px); font-weight: 760 }
 .play svg { width: 19px; height: 19px }
-.actions .save { width: var(--button); padding-inline: 0 }
+.actions button { white-space: nowrap }
+.actions .save { flex: 0 0 var(--button); width: var(--button); padding-inline: 0 }
+.actions:has(.together:not([hidden])) .play { padding-inline: clamp(22px,2.1cqw,38px) }
 .actions .save[aria-pressed=true] svg { color: var(--lime); fill: currentColor }
 .download .chevron { width: 16px; height: 16px; margin-left: 4px }
 .actions button:hover { background-color: #3a404b }
@@ -169,10 +171,10 @@ dialog { width: min(670px, 100vw - 32px); padding: clamp(22px,3vw,40px); max-hei
 .dismiss { width: 36px; height: 36px; border-radius: 50%; background: #ffffff0f }
 .dismiss:hover { background: #ffffff21 }
 dialog h3 { margin: 24px 0 8px; font-size: 19px; letter-spacing: -.5px }
-dialog>p, dialog ul, dl { font-size: 14px; color: #c9cdd5; line-height: 1.65 }
+dialog>p, dialog :is(ul,ol), dl { font-size: 14px; color: #c9cdd5; line-height: 1.65 }
 dialog strong, dd { color: white; font-weight: 600 }
 dialog kbd { color: var(--text); background: #ffffff09; white-space: nowrap }
-dialog ul { margin: 12px 0 16px; padding-left: 18px }
+dialog :is(ul,ol) { margin: 12px 0 16px; padding-left: 18px }
 dialog li { margin: 4px 0 }
 dl { display: grid; grid-template-columns: repeat(2,1fr); column-gap: 32px }
 dl div { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px solid var(--line); padding: 8px 0 }
@@ -277,6 +279,20 @@ dl div { display: flex; justify-content: space-between; gap: 6px; border-bottom:
   .meta li+li::before { margin: 0 3px 0 7px }
   .guide svg { display: none }
   .hint { font-size: 10px }
+}
+@media (max-width: 1190px) {
+  .together:not([hidden]) + .download { flex: 0 0 var(--button); padding-inline: 0 }
+  .together:not([hidden]) + .download svg:first-child { display: block }
+  .together:not([hidden]) + .download :is(span,.chevron) { display: none }
+}
+@media (max-width: 620px) {
+  .actions:has(.together:not([hidden])) { gap: 7px }
+  .actions:has(.together:not([hidden])) .play { padding-inline: 0 }
+  .actions .together { padding-inline: 0; gap: 6px; flex: 1.18; font-size: 14px }
+}
+@media (max-width: 420px) {
+  .actions .together, .actions:has(.together:not([hidden])) .play { font-size: 13px }
+  .actions:has(.together:not([hidden])) :is(.play,.together) svg { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
   *,*::before,*::after { transition: none !important }
