@@ -289,3 +289,26 @@ try {
 Macissa käännä myös testien `.cpp`-tiedostot samoilla valitsimilla kuin
 peli. Käynnistä verkkotesti `build/`-kansiosta komennolla `./network`,
 jotta se löytää oman ohjelmatiedostonsa.
+
+## GitHub Releases
+
+The Laituri 09 workflow tests pull requests that touch this game or its
+workflow. Run it manually without a version to test packaging without
+publishing. The three package artifacts are available on the workflow run.
+
+To publish, open **Actions → Laituri 09 → Run workflow**, select
+`master` and enter an unused tag such as `v1.2.3`. Alternatively, push a
+new `vMAJOR.MINOR.PATCH` tag on the commit to release. Use one method per
+version. After all three platforms pass, the release job creates a GitHub
+Release with generated notes, three archives and `SHA256SUMS`. It uses
+the built-in GitHub token. Only that job requests repository write access.
+
+- Linux x64 includes the executable and guide. Install the SDL and font
+  dependencies listed under Build from source.
+- Windows x64 includes the game, SDL runtime DLLs and readme files.
+- Apple silicon includes the Metal adapter, SDL frameworks and guide in
+  an ad-hoc signed app. It has no Developer ID signature or notarization.
+  macOS may block a downloaded copy.
+
+To check the downloads on Linux, put all archives next to `SHA256SUMS`
+and run `sha256sum -c SHA256SUMS`. On macOS use `shasum -a 256 -c SHA256SUMS`.

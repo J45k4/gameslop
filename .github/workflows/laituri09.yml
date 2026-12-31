@@ -1,0 +1,182 @@
+name: Laituri 09
+on:
+  pull_request:
+    branches: [master]
+    paths: ['laituri09/**', '.github/workflows/laituri09.yml']
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag, for example v1.2.3 (leave empty for a test build)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laituri09-${{ inputs.version || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    defaults:
+      run:
+        working-directory: laituri09
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate release version
+        id: version
+        env:
+          TAG: ${{ inputs.version }}
+        run: |
+          if [[ $GITHUB_REF == refs/tags/* && $GITHUB_EVENT_NAME == push ]]; then
+            TAG=$GITHUB_REF_NAME
+          elif [[ -n $TAG && $GITHUB_REF != refs/heads/master ]]; then
+            echo "Manual releases require master" >&2
+            exit 1
+          fi
+          if [[ -n $TAG && ! $TAG =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected vMAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Prepare the locked toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0 libsdl2-ttf-2.0-0 fonts-dejavu-core fontconfig
+          mkdir -p build
+          curl -fsSL --retry 3 https://github.com/J45k4/flexscript/releases/download/0.4.0/flexscript-0.4.0-linux-x86_64 -o build/seed
+          echo '8fc80908e78c4df115c1a3f6b1e4fa2a7c754b3e2b43928d1417dcc0abab40c0  build/seed' | sha256sum -c -
+          chmod +x build/seed
+          rev=$(cat flexscript.lock)
+          [[ $rev =~ ^[0-9a-f]{40}$ ]]
+          git init -q flexscript
+          git -C flexscript fetch --depth=1 --no-tags https://github.com/J45k4/flexscript.git "$rev"
+          git -C flexscript checkout -q --detach "$rev"
+          # The standalone seed resolves scripts/lib/host.flex beside the driver.
+          cp build.flex flexscript/ci-driver.flex
+          FLEXSCRIPT_LIB="$PWD/flexscript/libs" build/seed flexscript/ci-driver.flex -o build/make
+          echo "FLEXSCRIPT_COMPILER=$PWD/build/seed" >> "$GITHUB_ENV"
+      - name: Test Linux and cross-compile Windows and macOS
+        run: |
+          build/make test
+          mkdir -p dist Laituri09
+          cp build/laituri09 README.md Laituri09/
+          tar -czf dist/Laituri09-linux-x64.tar.gz Laituri09
+          build/make windows
+          git -C flexscript apply ../macos-image.patch ../macos-render.patch
+          build/make macos
+          tar -cf windows.tar build/*.exe flexscript/scripts/install-windows-graphics.ps1
+          tar -cf macos.tar build/*.cpp flexscript/platform/macos/runtime.hpp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-linux
+          path: laituri09/dist/*.tar.gz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cross-build
+          path: laituri09/*.tar
+          if-no-files-found: error
+          retention-days: 2
+
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cross-build
+          path: laituri09
+      - name: Verify SDL, run Windows tests and package
+        working-directory: laituri09
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          tar -xf windows.tar
+          ./flexscript/scripts/install-windows-graphics.ps1
+          Copy-Item ./flexscript/build/*.dll ./build/
+          Push-Location build
+          foreach ($test in 'match','versus','navigation','bots','fields','network') {
+            & "./$test.exe"
+          }
+          ./laituri09.exe --capture satama.png
+          ./laituri09.exe --menu --capture menu.png
+          ./capture.exe satama.png menu.png
+          Pop-Location
+          New-Item -ItemType Directory Laituri09
+          Copy-Item README.md,build/laituri09.exe,build/*.dll,flexscript/build/README*.txt Laituri09/
+          Compress-Archive Laituri09 Laituri09-windows-x64.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-windows
+          path: laituri09/Laituri09-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: cross-build
+          path: laituri09
+      - name: Build, test and sign Apple silicon app
+        working-directory: laituri09
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          tar -xf macos.tar
+          bash macos/package.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: package-macos
+          path: laituri09/Laituri09-macos-arm64.zip
+          if-no-files-found: error
+
+  release:
+    needs: [build, windows, macos]
+    if: needs.build.outputs.tag != '' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: package-*
+          merge-multiple: true
+      - name: Publish tested packages and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -euo pipefail
+          files=(Laituri09-linux-x64.tar.gz Laituri09-windows-x64.zip Laituri09-macos-arm64.zip)
+          sha256sum "${files[@]}" > SHA256SUMS
+          args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Laituri 09 $TAG" --generate-notes)
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            args+=(--verify-tag)
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists. Use a new version or rerun the original tag build." >&2
+            exit 1
+          fi
+          gh release create "$TAG" "${files[@]}" SHA256SUMS "${args[@]}"
