@@ -4,6 +4,8 @@ on:
     branches: [master]
     paths: ['laituri09/**', '.github/workflows/laituri09.yml']
   push:
+    branches: [master]
+    paths: ['laituri09/VERSION']
     tags: ['v*.*.*']
   workflow_dispatch:
     inputs:
@@ -40,6 +42,9 @@ jobs:
         run: |
           if [[ $GITHUB_REF == refs/tags/* && $GITHUB_EVENT_NAME == push ]]; then
             TAG=$GITHUB_REF_NAME
+          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/master ]]; then
+            TAG=$(cat VERSION)
+            [[ -n $TAG ]]
           elif [[ -n $TAG && $GITHUB_REF != refs/heads/master ]]; then
             echo "Manual releases require master" >&2
             exit 1
@@ -173,7 +178,7 @@ jobs:
           files=(Laituri09-linux-x64.tar.gz Laituri09-windows-x64.zip Laituri09-macos-arm64.zip)
           sha256sum "${files[@]}" > SHA256SUMS
           args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Laituri 09 $TAG" --generate-notes)
-          if [[ $GITHUB_EVENT_NAME == push ]]; then
+          if [[ $GITHUB_REF == refs/tags/* && $GITHUB_EVENT_NAME == push ]]; then
             args+=(--verify-tag)
           elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
             echo "Tag already exists. Use a new version or rerun the original tag build." >&2
