@@ -187,10 +187,47 @@ Copy-Item .\flexscript\build\SDL2.dll, .\flexscript\build\SDL2_ttf.dll .\build\
 
 ### macOS
 
+On Apple silicon, apply the included SDK fix before generating C++. The
+locked image library would otherwise execute an x86 CPU probe during PNG
+capture. Run these commands once from the game directory on the build host.
+
+```sh
+build/make build
+git -C flexscript apply ../macos-image.patch
+git -C flexscript apply ../macos-render.patch
+```
+
+The render patch skips lighting for hidden opaque triangles in the fast
+software profile and uses integer Newton iteration for square roots. For a
+local Apple silicon build, replace `-O2` below with `-O3 -mcpu=native`.
+
 Run `build/make macos` on Linux or in WSL. Copy the generated `build/*.cpp`
 files and `flexscript/platform/macos/runtime.hpp` to an Intel or Apple
 silicon Mac, keeping their relative paths. The macOS target uses Apple
-Clang, the software renderer and system fonts.
+Clang and system fonts. On Apple silicon, build the optional Metal adapter
+from the game directory before launching. The shader source is embedded in
+the library and compiled by Metal at startup.
+
+```sh
+mkdir -p build/Frameworks
+clang++ -std=c++17 -arch arm64 -O3 -fobjc-arc -dynamiclib \
+  -framework Foundation -framework Metal \
+  -Wl,-sectcreate,__TEXT,__scene,macos/Scene.metal \
+  -install_name @rpath/FlexMetal.dylib macos/FlexMetal.mm \
+  -o build/Frameworks/FlexMetal.dylib
+```
+
+The Flexscript adapter in `metal.flex` submits retained draw packets to
+`macos/FlexMetal.mm`. The bridge uses the packet layout of the locked SDK.
+Check the layouts against `libs/engine/schedule.flex` when upgrading.
+Metal draws the scene at 1280 × 720 with a 2048 × 2048 shadow map and
+4× MSAA where supported. SDL composites the HUD. If the library or device
+is unavailable the game uses the software renderer. Use `--software` to
+select it explicitly on macOS. Compare `--benchmark` and
+`--software --benchmark` and check the reported backend. For a local app
+bundle put the signed library alongside SDL under `Contents/Frameworks`
+with `Contents/MacOS/Frameworks` pointing to `../Frameworks`, then sign
+the app again.
 
 Copy `SDL2.framework` and `SDL2_ttf.framework` from the
 [SDL2](https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg)

@@ -6,6 +6,7 @@ import "fields.flex";
 import "crew.flex";
 import "weapons.flex";
 import "camera.flex";
+import "metal.flex";
 
 global q_eye=0;
 global q_impact=0;
@@ -31,9 +32,13 @@ global q_blend_dt=16;
 
 fn q_build(e) {
     q_live_scene=e;q_wall_count=0;
-    if engine_backend(e)==ENGINE_SOFTWARE {engine_fit(e,1280,720);}
-    engine_effects(e,ENGINE_SHADOW|ENGINE_POST,2048,1000);
-    engine_profile(e,ENGINE_FULL,16667);
+    if platform_macos() && engine_backend(e)==ENGINE_SOFTWARE {
+        if !qm_open(e) {qm_software(e);}
+    }else {
+        if engine_backend(e)==ENGINE_SOFTWARE {engine_fit(e,1280,720);}
+        engine_effects(e,ENGINE_SHADOW|ENGINE_POST,2048,1000);
+        engine_profile(e,ENGINE_FULL,16667);
+    }
     h_assert(quay_field(e,q_live_field),"arena construction failed");
     if !q_small_map {h_assert(quay_objectives(e),"objective construction failed");}
     q_grid_init();
@@ -53,7 +58,7 @@ fn q_world(e) {
 fn q_arena(field) {
     if q_live_field==field {return 1;}
     q_live_field=field;
-    engine_close(q_live_scene);
+    qm_close();engine_close(q_live_scene);
     let e=engine_create(1280,720,4096,ENGINE_AUTO);
     h_assert(e && q_build(e),"could not change map");
     return 1;
@@ -127,13 +132,8 @@ fn q_view(e) {
 // Draw the scene offscreen, then composite the interface at a fixed
 // logical size so window resizing never changes the aiming point.
 fn q_draw(e) {
-    if !q_view(e) || !engine_render(e) {return 0;}
-    // The hidden capture has no event loop to refine a stationary view.
-    // Keep the game clock and the HUD fixed while the preview converges.
-    if q_capture {
-        while engine_refining(e) {if !engine_render(e) {return 0;}}
-    }
-    let w=engine_width(e);let h=engine_height(e);let p=engine_rgba(e);
+    if !q_view(e) {return 0;}
+    let p=qm_frame(e);let w=engine_width(e);let h=engine_height(e);
     if !p || !gui_clear(q_window,0x05101b) || !gui_pixels(q_window,p,w,h,w*4,w*h*4) {return 0;}
     q_hud();
     if q_fps_on && q_mode==1 && q_fps {
@@ -310,13 +310,13 @@ fn main(argc,argv) {
         }
         if h_equal(a,"--m4") {q_weapon=1;}
         if h_equal(a,"--aim") {aim=1;}
+        if h_equal(a,"--software") {qm_cpu=1;}
         if h_equal(a,"--mute") {mute=1;}
         if h_equal(a,"--benchmark") {bench=1;}
         i=i+1;
     }
     let test=q_capture || bench;
     let e=engine_create(1280,720,4096,ENGINE_AUTO);h_assert(e,"renderer initialization");
-    if engine_backend(e)==ENGINE_SOFTWARE {engine_fit(e,1280,720);}
     h_assert(q_world(e),"scene initialization");
     let w=gui_open("Laituri 09",1280,720,GUI_HIDDEN|GUI_RESIZABLE);
     // Keep SDL from taking the offscreen renderer's GL context while
@@ -326,15 +326,18 @@ fn main(argc,argv) {
     if test {
         if !menu {q_mode=1;}q_aim=aim*1000;
         h_assert(q_draw(e),"capture");
-        h_print(1,h_cat("Preview uses ",engine_preview_method_name(e)));
-        if engine_preview_method(e)==ENGINE_RAY_TRACED {
-            let samples=engine_preview_samples(e);
-            if samples==1 {h_print(1," (1 sample)");}
-            else {h_print(1,h_cat3(" (",h_int(samples)," samples)"));}
-        }else if engine_preview_reason(e) {
-            h_print(1,h_cat3(" (",engine_preview_reason_name(e),")"));
+        if qm_device {h_print(1,"Preview uses raster\nEngine backend is Metal 1280x720\n");}
+        else {
+            h_print(1,h_cat("Preview uses ",engine_preview_method_name(e)));
+            if engine_preview_method(e)==ENGINE_RAY_TRACED {
+                let samples=engine_preview_samples(e);
+                if samples==1 {h_print(1," (1 sample)");}
+                else {h_print(1,h_cat3(" (",h_int(samples)," samples)"));}
+            }else if engine_preview_reason(e) {
+                h_print(1,h_cat3(" (",engine_preview_reason_name(e),")"));
+            }
+            h_print(1,h_cat3("\nEngine backend is ",engine_backend_name(e),"\n"));
         }
-        h_print(1,h_cat3("\nEngine backend is ",engine_backend_name(e),"\n"));
         if bench {
             let t=gui_ticks();i=0;
             while i<60 {
@@ -347,5 +350,5 @@ fn main(argc,argv) {
         h_assert(q_draw(e),"first frame");gui_show(w,1);
         let ok=q_run(e);q_release();qs_close();h_assert(ok,"drawing failed");
     }
-    qnet_stop();q_hud_close();gui_close(w);engine_close(q_live_scene);gui_quit();return 0;
+    qnet_stop();q_hud_close();gui_close(w);qm_close();engine_close(q_live_scene);gui_quit();return 0;
 }
