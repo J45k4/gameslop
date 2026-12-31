@@ -24,7 +24,9 @@ fn br_value(tab,id,value) {
 fn br_open(url) {
     let tab=cd_tab("about:blank");let params=j_object();j_set(params,"url",j_string(url));
     cd_call(load64(tab),"Page.navigate",params);
-    br_wait(tab,"document.getElementById('room')?.open && document.getElementById('status').hidden");
+    // Page.navigate can return before the first DOM nodes exist. DevTools
+    // omits the value field for undefined, so always return a boolean.
+    br_wait(tab,"document.getElementById('room')?.open === true && document.getElementById('status')?.hidden === true");
     return tab;
 }
 fn br_front(tab) {cd_call(load64(tab),"Page.bringToFront",j_object());return 0;}
