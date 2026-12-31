@@ -6,7 +6,15 @@ global qw_move= -1;
 global qw_look= -2;
 global qw_fire= -3;
 global qw_aim= -4;
-fn qw_touch_ready() {qw_touch_mode=1;return 1;}
+fn qw_touch_ready() {
+    // Joining from the browser dialog can draw the pads before the
+    // canvas has received a touch event.
+    if !qw_contacts {
+        let p=alloc(256);if p<=0 {return 0;}
+        qw_contacts=h_zero(p,256);
+    }
+    qw_touch_mode=1;return 1;
+}
 
 fn qw_release_touches() {
     if qw_contacts {h_zero(qw_contacts,256);}
@@ -62,11 +70,7 @@ fn qw_stick(x,y,down) {
 }
 // kind 1 starts a contact, 2 moves it and 0 releases or cancels it.
 fn qw_touch(kind,id,x,y) {
-    qw_touch_mode=1;
-    if !qw_contacts {
-        qw_contacts=alloc(256);if qw_contacts<=0 {return 0;}
-        qw_release_touches();
-    }
+    if !qw_touch_ready() {return 0;}
     if !qw_live() {
         if kind==1 {
             qw_event(GUI_MOUSE_DOWN,0,x,y,0,0,1);

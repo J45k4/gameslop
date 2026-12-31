@@ -5,6 +5,9 @@ import "encoding/base64.flex";
 global qwr_text=0;
 global qwr_nonce=0;
 global qwr_enter=0;
+// The host may play with an outstanding invite. Hiding this panel never
+// releases its peer or starts a new round.
+global qwr_panel=0;
 
 fn qw_text_buffer() {
     if !qwr_text {qwr_text=alloc(45032);}
@@ -27,7 +30,7 @@ fn qw_room_open() {
     qwr_notice=0;return qn_setup();
 }
 fn qw_room_leave() {
-    q_web_room=0;qwr_enter=0;qwr_notice=0;
+    q_web_room=0;qwr_enter=0;qwr_panel=0;qwr_notice=0;
     if qw_online() {qn_leave();}
     return 1;
 }
@@ -67,15 +70,35 @@ fn qw_player(i) {if !qn_present(i) || qn_bot(i) {return 0;}return qn_name(i);}
 fn qw_self() {return qn_me;}
 fn qw_full() {return qn_humans()>=qw_capacity();}
 fn qw_can_start() {return qw_hosting() && qn_phase==3 && qn_humans()>=2;}
+// qn_input accepts new players in deathmatch and on the human side of
+// co-op. Competitive team rosters stay fixed while the match is running.
+fn qw_can_add() {
+    return qw_hosting() && qn_phase==4 && q_mode==2 && (qn_coop || !qn_game) && !qw_full();
+}
+fn qw_hide_invite() {
+    if !qwr_panel {return 0;}
+    qwr_panel=0;return 1;
+}
+fn qw_resume() {
+    if !qw_hosting() || qn_phase!=4 || q_mode!=2 || !qw_hide_invite() {return 0;}
+    return q_start();
+}
 fn qw_cancel_invite() {
     if !qw_hosting() || qwr_pending<1 {return 0;}
-    qnet_drop(qwr_pending);qwr_notice=0;return 1;
+    qnet_drop(qwr_pending);qwr_notice=0;qwr_panel=0;return 1;
 }
 fn qw_invite(nonce) {
-    if !qw_hosting() || qn_phase!=3 || qw_full() || qwr_pending>=0 {return 0;}
+    if !qw_hosting() || qw_full() || qwr_pending>=0 {return 0;}
+    if qn_phase!=3 && !(qwr_panel && qw_can_add()) {return 0;}
     let i=1;while i<6 && qwr_id(i) {i=i+1;}
     if i>=6 || !qwr_bind(i,rtc_offer(RTC_ORDERED)) {return qwr_bad("Could not create an invite. Try again.");}
     qwr_nonce=nonce;return 1;
+}
+fn qw_show_invite() {
+    if !qw_can_add() {return 0;}
+    qwr_panel=1;
+    if qwr_pending<0 {qw_invite(syscall(108,0,0,0,0,0,0));}
+    return 1;
 }
 fn qwr_valid_name() {
     let name=qw_name_buffer();let i=0;
@@ -159,7 +182,8 @@ fn qw_room_step() {
     if q_web_room {return "setup";}
     if !qw_online() {return 0;}
     if qwr_enter {return "enter";}
-    if qn_phase==4 || qn_phase==5 {return 0;}
+    if qn_phase==5 || (qn_phase==4 && !qwr_panel) {return 0;}
+    if qwr_panel && qwr_pending<0 {return "playing";}
     if qwr_pending<0 {if qn_host {return "lobby";}return "waiting";}
     let id=qwr_id(qwr_pending);
     if rtc_state(id)==RTC_GATHERING {if qn_host {return "inviting";}return "answering";}
@@ -167,6 +191,7 @@ fn qw_room_step() {
     return "connecting";
 }
 fn qw_room_tick(previous) {
+    if qn_phase!=4 {qwr_panel=0;}
     if qn_offline {return 0;}
     if qn_phase==1 {
         qn_leave();q_web_room=1;qwr_enter=0;
@@ -180,5 +205,8 @@ fn qw_room_tick(previous) {
     }
     if qwr_pending==0 && qn_phase>=3 {qwr_pending= -1;}
     if qwr_pending>0 && load64(qn_peer(qwr_pending)+16) {qwr_pending= -1;}
+    // Drop only an unfinished offer on the results screen. If the last
+    // opponent left, keep it usable in the waiting lobby instead.
+    if qn_phase==5 && qwr_pending>0 {qw_cancel_invite();}
     return 1;
 }

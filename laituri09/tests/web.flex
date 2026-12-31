@@ -65,6 +65,10 @@ fn main() {
     press(16);h_assert(qw_muted(),"mute");press(16);
     click(472,410);h_assert(q_weapon,"select M4");
     h_assert(press(40),"start on the key gesture");frame(16);
+    // Enter match is a DOM button. It can enable the touch HUD before
+    // the first canvas contact, including when joining a running game.
+    qw_touch_ready();
+    h_assert(qw_overlay() && !qw_contact(qw_move),"touch HUD before the first canvas tap");
     let z=q_pz;let yaw=q_yaw;
     qw_event(GUI_KEY_DOWN,26,0,0,0,0,0);
     qw_event(GUI_MOUSE_MOVE,0,0,0,12,4,0);click(10,10);frame(100);

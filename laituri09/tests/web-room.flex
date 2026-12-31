@@ -20,7 +20,39 @@ fn room_connect(id) {
     gui__put32(hello,QN_MAGIC);gui__put32(hello+4,1);gui__put32(hello+8,qn_code);
     bytes_copy(hello+12,"Guest",6);frame(32);
     h_assert(rtc__front_size(id)==QNT_FRAME && gui__u32(rtc__front(id))==QN_MAGIC,"initial snapshot");
-    h_assert(qwr_pending<0 && qw_can_start(),"joined and ready");
+    h_assert(qwr_pending<0 && (qw_can_start() || qw_in_match()),"joined and ready");
+    return 1;
+}
+fn check_late_join() {
+    let existing=qwr_id(1);let generation=qn_generation;
+    qn_countdown=0;q_time=75000;
+    store64(qn_slot(1)+8,1);store64(qn_slot(0)+16,1);
+    press(17);h_assert(!qw_room_step(),"gameplay key cannot open an invite");
+    press(41);click(222,510);
+    h_assert(h_equal(qw_room_step(),"inviting") && qwr_pending==4,"pause button uses freed peer");
+    let id=qwr_id(4);room_reply(id);
+    h_assert(qw_resume() && qw_live() && !qw_room_step(),"play while waiting");
+    frame(160);press(41);press(17);
+    h_assert(qwr_id(4)==id && h_equal(qw_room_step(),"invite") && !qw_invite(777),"reuse the outstanding offer");
+    h_assert(qw_hide_invite() && !qw_live() && !qw_room_step(),"dismiss to pause menu");
+    qw_touch(1,51,170,506);qw_touch(0,51,170,506);
+    h_assert(h_equal(qw_room_step(),"invite"),"touch reopens invite");
+    room_connect(id);
+    let f=rtc__front(id);
+    h_assert(qn_humans()==6 && qnet_epoch(1)==existing && qnet_epoch(4)==id && !qw_can_add(),"only vacant seat filled");
+    h_assert(qn_phase==4 && qn_generation==generation && q_time>75000 && qn_score(1)==1 &&
+        qn_deaths(0)==1 && !qn_countdown,"clock, round and scores survive a late join");
+    h_assert(gui__u32(f+4)==4 && gui__u32(f+8)==4 && gui__u32(f+16)==q_time &&
+        gui__u32(f+52)==generation && gui__u32(f+112+152+4)==1,"late player's first snapshot is the running match");
+    h_assert(h_equal(qw_room_step(),"playing") && !qw_begin() && qw_resume(),"host resumes without restarting");
+    rtc__end(id,0);frame(32);press(41);press(17);
+    let canceled=qwr_id(4);
+    h_assert(canceled && qw_cancel_invite() && !qw_room_step() && qnet_epoch(1)==existing,"cancel only the pending peer");
+    press(17);let failed=qwr_id(4);rtc__end(failed,RTC_CONNECTION_ERROR);frame(32);
+    h_assert(qw_notice() && h_equal(qw_room_step(),"playing") && qw_invite(312),"retry failed invite in place");
+    let unfinished=qwr_id(4);q_time=299999;frame(32);
+    h_assert(unfinished && qn_phase==5 && !qw_room_step() && !qwr_id(4) && qnet_epoch(1)==existing,"results retire unfinished invite only");
+    h_assert(qn_begin() && qn_phase==4,"rematch still works");
     return 1;
 }
 fn check_rooms() {
@@ -42,14 +74,27 @@ fn check_rooms() {
     }
     h_assert(qw_full() && !qw_invite(200) && qw_begin(),"full lobby starts");
     frame(16);h_assert(qw_live() && !qn_offline && qn_phase==4,"network match");
+    press(41);press(17);h_assert(!qw_room_step() && !qw_can_add(),"full match has no invite");press(40);
     rtc__incoming(qwr_id(4),127);frame(16);
     h_assert(!qnet_open(4) && qn_humans()==5,"short input drops only its sender");
+    check_late_join();
     qw_room_leave();h_assert(!qw_online() && !qw_room_step() && !rtc__active(0),"leave and release");
     h_assert(qw_host(1,1,1,201) && qw_capacity()==3,"co-op room");
     let peer=qwr_id(1);room_reply(peer);room_connect(peer);
     h_assert(qw_begin() && !qn_bot(1) && qn_humans()==2,"friend replaced an ally");
     frame(32);rtc__end(peer,0);frame(32);
     h_assert(qn_phase==4 && qn_humans()==1 && qn_bot(1),"ally takes over immediately");
+    press(41);press(17);let replacement=qwr_id(1);
+    store64(qn_slot(1)+80,53);room_reply(replacement);room_connect(replacement);
+    h_assert(!qn_bot(1) && load64(qn_slot(1)+80)==53 && qn_humans()==2,"late friend inherits ally health");
+    h_assert(qw_invite(203),"invite another co-op friend");
+    let last=qwr_id(2);room_reply(last);room_connect(last);
+    h_assert(qw_full() && !qw_invite(204) && qw_resume(),"co-op stops at three humans");
+    qw_room_leave();
+    h_assert(qw_host(0,1,0,205),"competitive team room");
+    peer=qwr_id(1);room_reply(peer);room_connect(peer);qw_begin();frame(32);
+    press(41);press(17);click(222,510);
+    h_assert(!qw_room_step() && !qw_invite(206) && !qw_can_add(),"competitive team rosters stay locked");
     qw_room_leave();
     h_assert(qw_host(4,3,0,202) && qw_capacity()==2,"duel capacity");
     let offer=room_description(qwr_id(1));qw_room_leave();

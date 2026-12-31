@@ -72,7 +72,7 @@ function string(at) {
     const bytes = new Uint8Array(app.memory.buffer)
     return decoder.decode(bytes.subarray(at, bytes.indexOf(0,at)))
 }
-// Browser bindings for the Flexscript room. Only an explicit submit starts ICE.
+// Browser bindings for the Flexscript room. Only an explicit invite or reply starts ICE.
 const room=$("room"), configuration={iceServers:[]}, encoder=new TextEncoder()
 function readInvite() {
     if (!location.hash.startsWith("#join=")) return false
@@ -114,20 +114,20 @@ function updateRoom() {
     if (step!==lastStep) {
         lastStep=step;dirty=true
         if (!step) {
+            $("outgoing").value="";$("reply-in").value=""
             room.close();hud.focus();return
         }
         unlock()
         const setup=step==="setup", host=!!game.qw_hosting()
         const titles={setup:"Play together",inviting:"Creating invite",invite:"Invite a friend",
             answering:"Preparing reply",reply:"Send your reply",connecting:"Connecting",
-            waiting:"You're in",lobby:"Private lobby",enter:"Match started"}
+            waiting:"You're in",lobby:"Private lobby",enter:"Match started",playing:"Match in progress"}
         $("room-title").textContent=titles[step]
         for (const el of room.querySelectorAll("[data-show]")) el.hidden=!el.dataset.show.split(" ").includes(step)
         $("match").hidden=setup
         $("seats").hidden=!host && step!=="waiting" && step!=="enter"
-        $("cancel-invite").hidden=!host || step==="lobby"
+        $("cancel-invite").hidden=!host || step==="lobby" || step==="playing"
         $("leave").hidden=!setup
-        $("leave-room").hidden=setup
         $("create").disabled=!rtc.available
         $("field").value=String(game.qw_field())
         $("mode").value=String(game.qw_mode())
@@ -147,12 +147,18 @@ function updateRoom() {
         room.scrollTop=0
     }
     if (!step) return
+    // The last opponent can leave during an exchange. In that case the
+    // same invite stays open in the lobby and the reply field is preserved.
+    const liveInvite=playing && !!game.qw_hosting()
+    $("leave-room").hidden=step==="setup" || liveInvite
+    $("resume-match").hidden=!liveInvite
+    $("running-note").hidden=!liveInvite || step==="playing"
     const error=string(game.qw_notice())
     if ($("room-error").textContent!==error) {
         $("room-error").textContent=error;$("room-error").hidden=!error
     }
     const lobby=step==="lobby"
-    $("another").hidden=!lobby || !!game.qw_full()
+    $("another").hidden=(!lobby && step!=="playing") || !!game.qw_full()
     $("start-match").hidden=!lobby || !game.qw_can_start()
     if ($("seats").hidden || step==="setup") return
     const players=[]
@@ -176,7 +182,11 @@ function bindRoom() {
     const open=()=>{game.qw_room_open();refresh()}
     $("multiplayer").onclick=open
     $("leave").onclick=leave;$("leave-room").onclick=leave
-    room.oncancel=e=>{e.preventDefault();if (!game.qw_online()) leave()}
+    room.oncancel=e=>{
+        e.preventDefault()
+        if (game.qw_hide_invite()) refresh()
+        else if (!game.qw_online()) leave()
+    }
     $("host").onclick=()=>{role(false);game.qw_clear_notice()}
     $("join").onclick=()=>{role(true);game.qw_clear_notice()}
     room.oninput=()=>game.qw_clear_notice()
@@ -230,11 +240,12 @@ function bindRoom() {
     function play(event) {
         wakeAudio()
         if (event.pointerType==="touch" || matchMedia("(pointer:coarse)").matches) game.qw_touch_ready()
-        const started=event.currentTarget===$("start-match")?game.qw_begin():game.qw_enter()
+        const started=event.currentTarget===$("start-match")?game.qw_begin():
+            event.currentTarget===$("resume-match")?game.qw_resume():game.qw_enter()
         refresh()
         if (started && event.pointerType!=="touch" && !matchMedia("(pointer:coarse)").matches) capture()
     }
-    $("start-match").onclick=play;$("enter-match").onclick=play
+    $("start-match").onclick=play;$("enter-match").onclick=play;$("resume-match").onclick=play
     try { $("nickname").value=localStorage.getItem("laituri09.name")||"" } catch {}
     role(invited)
     if (invited || new URLSearchParams(location.search).get("multiplayer")==="1") open()
@@ -260,6 +271,7 @@ function syscall(id,...args) {
       case 107: ctx.save(); ctx.beginPath(); ctx.arc(a,b,c,0,Math.PI*2)
         ctx.fillStyle=color(d,110);ctx.fill()
         ctx.strokeStyle=color(e,190);ctx.lineWidth=3;ctx.stroke();ctx.restore();break
+      case 108: return nonce()
       default: return this.defaultSyscall(id,...args)
     }
     return 1
@@ -357,7 +369,6 @@ function touch(event) {
     dirty=true
 }
 function bind() {
-    ctx.textBaseline="top"
     window.addEventListener("keydown",keyboard)
     window.addEventListener("keyup",keyboard)
     hud.addEventListener("mousedown",mouse)
@@ -422,7 +433,8 @@ async function boot() {
                 }
                 if (!device.render()) throw Error("Could not present game")
                 if (scene.dataset.backend!==device.backend) scene.dataset.backend=device.backend
-                ctx.clearRect(0,0,1280,720);game.qw_overlay()
+                // A restored canvas resets the baseline to alphabetic.
+                ctx.clearRect(0,0,1280,720);ctx.textBaseline="top";game.qw_overlay()
                 status.hidden=true
                 $("sound").setAttribute("aria-pressed",String(!!game.qw_muted()))
                 if (!game.qw_live()) unlock()

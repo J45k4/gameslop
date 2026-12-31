@@ -60,11 +60,13 @@
     <p class="progress" data-show="reply">Waiting for the host to connect…</p>
     <p class="progress" data-show="waiting">Connected. Waiting for the host to start…</p>
     <p data-show="lobby" id="lobby-info"></p>
+    <p id="running-note" hidden>Keep playing while you wait. Reopen this invite from the game menu to paste the reply.</p>
+    <p id="room-error" role="alert" hidden></p>
     <button type="button" class="secondary" id="cancel-invite">Cancel invite</button>
     <button type="button" class="secondary" id="another">Invite another player</button>
     <button type="button" class="primary" id="start-match">Start match</button>
     <button type="button" class="primary" data-show="enter" id="enter-match">Enter match</button>
-    <p id="room-error" role="alert" hidden></p>
+    <button type="button" class="primary" id="resume-match" hidden>Back to match</button>
     <button type="button" class="quiet" id="leave-room">Leave room</button>
   </div>
 </dialog>

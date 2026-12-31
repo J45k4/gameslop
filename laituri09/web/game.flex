@@ -35,9 +35,12 @@ fn qw_animating() {
 }
 fn qw_event(kind,key,x,y,dx,dy,button) {
     if kind==GUI_FOCUS {qw_focus=key;if !key {qw_release_touches();}}
+    if qwr_panel {return 0;}
     en_vec(qw_ev,kind,q_window,key);
     en_vec(qw_ev+24,x,y,dx);en_vec(qw_ev+48,dy,button,0);
     q_input(qw_ev);
+    if (kind==GUI_KEY_DOWN && key==17) ||
+       (kind==GUI_MOUSE_DOWN && button==1 && q_hot(70,486,468,48)) {qw_show_invite();}
     if !qw_live() {qw_release_touches();}
     return qw_live();
 }
@@ -71,6 +74,11 @@ fn qw_frame(now) {
 fn qw_overlay() {
     if qw_room_step() {return 0;}
     q_overlay();
+    if qw_can_add() {
+        let label="KUTSU PELAAJA";
+        if qwr_pending>0 {label="NÄYTÄ KUTSU";}
+        qnu_button(70,486,468,48,label,"N  >",0);
+    }
     if qw_touch_mode && q_mode==1 {qw_controls(1,0,0);}
     return 1;
 }

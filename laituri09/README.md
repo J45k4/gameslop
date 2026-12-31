@@ -94,6 +94,14 @@ kaveria samalla puolella. Ampumarata on yksinpeliä varten.
 5. Isäntä painaa **Start match** ja muut **Enter match**.
    Ottelu jatkuu valikossa. Isännän poistuminen sulkee pelin kaikilta.
 
+**Kaverin kutsuminen kesken ottelun** onnistuu DM-pelissä ja yhteispelissä
+botteja vastaan, jos tilaa on. Avaa isäntänä pelivalikko painamalla **Esc**
+tai napauttamalla taukopainiketta. Valitse **Kutsu pelaaja** tai paina **N**
+ja lähetä linkki kaverille. Voit jatkaa peliä painamalla **Back to match**.
+Kun saat vastauksen, avaa pelivalikko ja valitse **Näytä kutsu** (**N**).
+Liitä vastauskoodi ja paina **Connect**. Kaveri liittyy painamalla
+**Enter match**. Pisteet säilyvät ja ottelukello käy koko ajan.
+
 Pidä välilehti auki. Jaa kutsu ja vastaus yksityisesti, sillä ne voivat
 sisältää IP-osoitteesi. Peli käyttää oletuksena Googlen STUN-palvelua
 yhteyden muodostamiseen. Samassa lähiverkossa voitte valita **Skip STUN
