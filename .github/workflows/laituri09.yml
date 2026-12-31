@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: laituri09-${{ inputs.version || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -134,7 +134,7 @@ jobs:
 
   macos:
     needs: build
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -147,6 +147,7 @@ jobs:
       - name: Build, test and sign Apple silicon app
         working-directory: laituri09
         env:
+          MACOSX_DEPLOYMENT_TARGET: "15.0"
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           tar -xf macos.tar
