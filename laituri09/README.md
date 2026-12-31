@@ -1,5 +1,7 @@
 # Laituri 09
 
+**[Open Slop Launcher](https://j45k4.github.io/gameslop/)** · [Play solo in the browser](https://j45k4.github.io/gameslop/laituri09/) · [Download for desktop](https://github.com/J45k4/gameslop/releases/latest)
+
 Laituri 09 is a first-person game built with the
 [Flexscript engine](https://github.com/J45k4/flexscript/tree/master/libs/engine).
 The game generates five arenas, a shooting range, characters, weapons and sounds in code.
@@ -8,6 +10,14 @@ Use **Enter** for solo play, **K** to cycle maps, **T** to switch sides and
 See [Build from source](#build-from-source) for Windows, Linux and macOS.
 
 ## Pelaaminen
+
+[Pelaa selaimessa](https://j45k4.github.io/gameslop/laituri09/) näppäimistöllä
+ja hiirellä tai kosketusnäytöllä. Käännä puhelin vaakatasoon, liiku vasemman
+reunan ohjaimella ja katsele ympärillesi pyyhkäisemällä. Ammu pitämällä
+**Ammu** pohjassa. Vaihda asetta napauttamalla ammuslaskuria.
+Selainversiossa voit pelata kaikkia kuutta yksinpelimuotoa.
+Palaa valikosta pelikirjastoon painamalla **Esc**. Moninpeliä varten
+[lataa työpöytäversio](https://github.com/J45k4/gameslop/releases/latest).
 
 Harjoittele botteja vastaan tai pelaa kavereiden kanssa suoran verkkoyhteyden
 kautta. Valitse kenttä hiirellä tai **K**-näppäimellä. Vartijat, DM, Pommi ja
@@ -201,6 +211,16 @@ without touching the pin, use its matching compiler and libraries together.
 ```sh
 FLEXSCRIPT_LIB=/path/to/flexscript/libs /path/to/flexscript/build/stage2 main.flex -o build/laituri09
 ```
+
+### Browser
+
+Follow the [Slop Launcher build instructions](../launcher/README.md) to
+build the complete Pages site. From this game folder, `build/make web`
+compiles the game and copies the locked SDK's canvas adapter to `build/web/`.
+The web build requires GNU patch. Use `build/make web-test` to run the
+browser simulation tests with Bun.
+To regenerate the six location images with the native engine, run
+`build/make previews` with ImageMagick installed.
 
 ### Windows x64
 

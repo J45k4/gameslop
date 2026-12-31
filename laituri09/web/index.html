@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<title>Laituri 09 · Slop Launcher</title>
+<link rel="icon" href="assets/icon.svg">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#070809;color:#f6f7fa}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header{height:60px;background:#111318;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid #ffffff12}
+button,a{color:inherit;border:0;text-decoration:none;background:none;display:inline-flex;align-items:center;gap:10px;font:inherit;font-weight:600;cursor:pointer;border-radius:8px;min-height:40px;padding:0 10px}
+button:hover,a:hover{color:#c1fa52;background:#ffffff0b}
+header strong{flex:1;font-size:16px;border-left:1px solid #ffffff24;padding-left:22px}
+header span,header a{color:#bbc0ca;font-size:14px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#sound[aria-pressed=true] .waves,#sound[aria-pressed=false] .cross{display:none}
+main{position:relative;display:grid;place-items:center;flex:1;min-height:0;container-type:size;user-select:none;background:black}
+#display{position:relative;width:min(100cqw,177.77778cqh);aspect-ratio:16/9}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hud{touch-action:none;outline:0}
+#rotate{display:none}
+@media(pointer:coarse) and (orientation:portrait){#rotate{display:block;position:absolute;top:8%;color:#c5ccda;font-size:14px}}
+#status{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;background:linear-gradient(#05090cbb,#070b0fed),url(assets/cover.webp) 75% center /cover;text-align:center;padding:20px}
+#status strong{font-size:clamp(36px,6vw,80px);letter-spacing:-.05em;font-weight:900;font-style:italic}
+em{color:#ff752d}
+#status span{color:#c5ccda}
+#status:not(.failed)::after{content:"";width:140px;height:3px;border-radius:2px;background:linear-gradient(90deg,#c1fa5200,#c1fa52,#c1fa5200) 0 0/50% 100% no-repeat;animation:loading 1s ease-in-out infinite alternate}
+@keyframes loading{100%{background-position:100% 0}}
+[hidden]{display:none!important}
+#status a{color:#c1fa52}
+#note{position:absolute;bottom:2%;padding:8px 14px;border-radius:5px;font-size:13px;background:#0b141ce8;pointer-events:none}
+@media(max-width:680px),(max-height:520px){header{height:43px;gap:2px;padding:0 6px}header strong{font-size:14px;padding-left:12px}header span{display:none}header a{margin-right:6px}#note{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <a id="library" href="../"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Library</a>
+  <strong>Laituri 09</strong>
+  <span>Enter to start · Esc to pause</span>
+  <button type="button" id="sound" title="Toggle sound (M)" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5z"/><path class="waves" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="cross" d="m16 9 6 6m0-6-6 6"/></svg></button>
+  <button type="button" id="full" title="Toggle fullscreen (F11)" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></svg></button>
+</header>
+<main>
+  <div id="rotate">Turn your phone sideways for larger controls.</div>
+  <div id="display" lang="fi">
+    <canvas id="scene" width="1280" height="720"></canvas>
+    <canvas id="hud" width="1280" height="720" tabindex="0" aria-label="Laituri 09 · Enter aloittaa, Esc keskeyttää"></canvas>
+  </div>
+  <div id="status" role="status"><strong>LAITURI <em>09</em></strong><span>Loading game…</span><a href="./" hidden>Try again</a></div>
+  <div id="note" role="status" hidden></div>
+</main>
+<script type="module">
+// Browser I/O only. The Flexscript module owns the menu, hit testing,
+// player, simulation clock, sound synthesis, scene, camera and HUD.
+const $ = id => document.getElementById(id)
+const stage = document.querySelector("main"), scene = $("scene"), hud = $("hud")
+const ctx = hud.getContext("2d"), status = $("status"), note = $("note")
+const fonts = ["", "bold 16px monospace", "bold 16px Arial", "19px Arial",
+    "bold 29px Arial", "bold 50px Arial", "bold 110px Arial"]
+const decoder = new TextDecoder()
+let game, device, app, dirty = true, busy = true, audio, audioEnd = 0, pending = false
+function string(at) {
+    const bytes = new Uint8Array(app.memory.buffer)
+    return decoder.decode(bytes.subarray(at, bytes.indexOf(0,at)))
+}
+function color(rgb,alpha=255) {
+    return "#" + (rgb*256 + alpha).toString(16).padStart(8,"0")
+}
+function syscall(id,...args) {
+    const [a,b,c,d,e,f] = args.map(Number)
+    switch (Number(id)) {
+      case 101: ctx.fillStyle=color(e,f); ctx.fillRect(a,b,c,d); break
+      case 102: ctx.strokeStyle=color(e,f); ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(c,d); ctx.stroke(); break
+      case 103: ctx.font=fonts[a]; ctx.fillStyle=color(e); ctx.fillText(string(b),c,d+2); break
+      case 104: ctx.font=fonts[a]; return Math.ceil(ctx.measureText(string(b)).width)
+      case 105: device?.close(); device=null; break
+      case 106: fullscreen(); break
+      case 107: ctx.save(); ctx.beginPath(); ctx.arc(a,b,c,0,Math.PI*2)
+        ctx.fillStyle=color(d,110);ctx.fill()
+        ctx.strokeStyle=color(e,190);ctx.lineWidth=3;ctx.stroke();ctx.restore();break
+      default: return this.defaultSyscall(id,...args)
+    }
+    return 1
+}
+function message(text) {
+    note.textContent=text; note.hidden=false
+    clearTimeout(message.timer)
+    message.timer=setTimeout(()=>note.hidden=true,3200)
+}
+async function fullscreen() {
+    try {
+        if (document.fullscreenElement) await document.exitFullscreen()
+        else await stage.requestFullscreen()
+    } catch { message("Fullscreen unavailable in this browser.") }
+}
+function wakeAudio() {
+    try {
+        audio ??= new AudioContext()
+        if (audio.state==="suspended") audio.resume().catch(()=>{})
+    } catch { /* Continue without a sound device. */ }
+}
+function stream() {
+    if (!audio || audio.state!=="running") return
+    const n=Math.min(1024,Math.round((audio.currentTime+0.046-audioEnd)*22050))
+    if (n<180) return
+    const ptr=Number(game.qw_audio(BigInt(n)))
+    if (!ptr || game.qw_muted()) return
+    const data=new Int16Array(app.memory.buffer,ptr,n*2)
+    const buffer=audio.createBuffer(2,n,22050)
+    for (let channel=0;channel<2;channel++) {
+        const samples=buffer.getChannelData(channel)
+        for(let i=0;i<n;i++) samples[i]=data[i*2+channel]/32768
+    }
+    const source=audio.createBufferSource()
+    source.buffer=buffer; source.connect(audio.destination)
+    source.start(Math.max(audioEnd,audio.currentTime))
+    audioEnd=Math.max(audioEnd,audio.currentTime)+buffer.duration
+}
+function unlock() {
+    if (document.pointerLockElement===hud) document.exitPointerLock()
+}
+function denied() {
+    pending=false
+    if (game.qw_live()) message("Mouse capture unavailable. Move over the game to look around.")
+}
+function capture() {
+    if (document.pointerLockElement===hud || pending) return
+    pending=true
+    try { hud.requestPointerLock()?.catch(denied) } catch { denied() }
+}
+function send(kind,key=0,x=0,y=0,dx=0,dy=0,button=0) {
+    if (busy) return
+    dirty=true
+    const live=game.qw_live()
+    const active=game.qw_event(...[kind,key,x,y,dx,dy,button].map(n=>BigInt(Math.trunc(n))))
+    if (active && !live) capture()
+    if (!active) unlock()
+}
+// Map physical key positions to the same USB HID scancodes SDL sends.
+const keys={Enter:40,NumpadEnter:40,Escape:41,Backspace:42,Tab:43,Space:44,F3:60,F4:61,F11:68,
+    ArrowRight:79,ArrowLeft:80,ArrowDown:81,ArrowUp:82,ControlLeft:224,ControlRight:224}
+for(let i=0;i<26;i++) keys["Key"+String.fromCharCode(i+65)]=4+i
+for(let i=1;i<=9;i++) keys["Digit"+i]=29+i
+function keyboard(event) {
+    const key=keys[event.code]
+    if (!key || event.metaKey || event.altKey || busy) return
+    if (!game.qw_live() && (key===43 || (event.target.closest("button,a") && [40,44].includes(key)))) return
+    event.preventDefault()
+    if (event.repeat) return
+    if (event.type==="keydown") wakeAudio()
+    send(event.type==="keydown"?5:6,key)
+}
+function mouse(event) {
+    if (!game || (event.target!==hud && event.type!=="mouseup")) return
+    if (event.type==="mousedown") { hud.focus(); wakeAudio() }
+    const box=hud.getBoundingClientRect()
+    send({mousemove:8,mousedown:9,mouseup:10}[event.type],0,
+        (event.clientX-box.left)*1280/box.width,(event.clientY-box.top)*720/box.height,
+        event.movementX,event.movementY,event.button+1)
+}
+function touch(event) {
+    event.preventDefault()
+    if (busy) return
+    const kind={touchstart:1n,touchmove:2n,touchend:0n,touchcancel:0n}[event.type]
+    if (kind===1n) hud.focus()
+    if (event.type==="touchend") wakeAudio()
+    const box=hud.getBoundingClientRect()
+    for (const point of event.changedTouches) {
+        game.qw_touch(kind,BigInt(point.identifier),
+            BigInt(Math.round((point.clientX-box.left)*1280/box.width)),
+            BigInt(Math.round((point.clientY-box.top)*720/box.height)))
+    }
+    dirty=true
+}
+function bind() {
+    ctx.textBaseline="top"
+    window.addEventListener("keydown",keyboard)
+    window.addEventListener("keyup",keyboard)
+    hud.addEventListener("mousedown",mouse)
+    hud.addEventListener("mousemove",mouse)
+    window.addEventListener("mouseup",mouse)
+    for (const type of ["touchstart","touchmove","touchend","touchcancel"])
+        hud.addEventListener(type,touch,{passive:false})
+    hud.oncontextmenu=e=>e.preventDefault()
+    hud.onwheel=e=>{e.preventDefault();send(11,0,0,0,0,Math.sign(e.deltaY))}
+    window.onblur=()=>send(4,0)
+    window.onfocus=()=>send(4,1)
+    document.onvisibilitychange=()=>send(4,Number(!document.hidden))
+    document.onpointerlockerror=denied
+    document.onpointerlockchange=()=>{
+        pending=false
+        if (!document.pointerLockElement && game.qw_live()) {
+            send(4,0)
+            if (document.hasFocus()) send(4,1)
+        }
+        else if (!game.qw_live()) unlock()
+        else note.hidden=true
+    }
+    document.onfullscreenchange=()=>game.qw_fullscreen(document.fullscreenElement?1n:0n)
+    $("full").onclick=()=>{hud.focus();fullscreen()}
+    $("sound").onclick=()=>{hud.focus();wakeAudio();send(5,16);send(6,16)}
+    window.onpagehide=()=>{send(4,0);audio?.suspend().catch(()=>{})}
+}
+function fail(error) {
+    console.error(error)
+    busy=true;unlock()
+    status.classList.add("failed")
+    status.querySelector("span").textContent="The game could not start. Reload or try a browser with WebGL 2."
+    status.querySelector("a").hidden=false
+    status.hidden=false
+}
+async function boot() {
+    const [{instantiateFlexscript},{connectEngine},response]=await Promise.all([
+        import("./wasm-host.js"),import("./web.js"),fetch("./game.wasm")])
+    if (!response.ok) throw Error("Game download "+response.status)
+    app=await instantiateFlexscript(await response.arrayBuffer(),{syscall,stderr:b=>console.error(decoder.decode(b))})
+    game=app.exports
+    const id=new URLSearchParams(location.search).get("arena")
+    const field=/^[0-9]+$/.test(id) && id.length<=3?BigInt(id):0n
+    if (!game.qw_open(field)) throw Error("Game initialization")
+    bind()
+    async function frame(now) {
+        try {
+            if (dirty || game.qw_animating() || device?.refining) {
+                dirty=false
+                const sceneId=game.qw_frame(BigInt(Math.round(now*1000)))
+                if (!sceneId) { location.replace($("library").href); return }
+                if (!device) {
+                    busy=true;status.hidden=false
+                    device=await connectEngine(scene,app.instance,sceneId,{rayTracing:false})
+                    busy=false
+                }
+                if (!device.render()) throw Error("Could not present game")
+                if (scene.dataset.backend!==device.backend) scene.dataset.backend=device.backend
+                ctx.clearRect(0,0,1280,720);game.qw_overlay()
+                status.hidden=true
+                $("sound").setAttribute("aria-pressed",String(!!game.qw_muted()))
+                if (!game.qw_live()) unlock()
+            }
+            stream()
+            requestAnimationFrame(frame)
+        } catch(error) { fail(error) }
+    }
+    requestAnimationFrame(frame)
+}
+boot().catch(fail)
+</script>
+</body>
+</html>

@@ -1,9 +1,7 @@
-import "gui/draw.flex";
 import "match.flex";
 import "online-menu.flex";
 
 global q_window=0;
-global q_canvas=0;
 global q_small=0;
 global q_label=0;
 global q_copy=0;
@@ -11,10 +9,6 @@ global q_value=0;
 global q_big=0;
 global q_display=0;
 global q_ammo_left=0;
-global q_color=0;
-global q_fill=0;
-global q_line=0;
-global q_rect=0;
 global q_mx= -1;
 global q_my= -1;
 global q_num=0;
@@ -25,8 +19,6 @@ global q_teal=0x67ede2;
 global q_red=0xff6353;
 global q_quality=0;
 global q_quality_notice=0;
-global q_labels=0;
-global q_label_next=0;
 
 // Fill the whole window with the camera. Fit the original 1280x720 HUD
 // inside it, keeping the crosshair at the centre at every aspect ratio.
@@ -38,22 +30,6 @@ global q_hud_w=1280;
 global q_hud_h=720;
 global q_frame_w=1280;
 global q_frame_h=720;
-fn q_layout() {
-    if !gui_window_pixel_size(q_window,q_rect) {return 0;}
-    let w=load64(q_rect);let h=load64(q_rect+8);
-    if w<1 || h<1 {return 1;}
-    q_screen_w=w;q_screen_h=h;
-    q_input_w=en_max(1,gui_width(q_window));q_input_h=en_max(1,gui_height(q_window));
-    q_hud_w=en_min(w,(h*16+4)/9);q_hud_h=en_min(h,(w*9+8)/16);
-    // Keep the 3D pixel budget at 720p on large displays. The SDK can
-    // further reduce the backing image on a software renderer.
-    let scale=100000;
-    if w*h>1280*720 {scale=fixed3_root(1280*720*10000000000/(w*h));}
-    q_frame_w=en_max(1,(w*scale+50000)/100000);
-    q_frame_h=en_max(1,(h*scale+50000)/100000);
-    q_frame_w=en_min(q_frame_w,64*q_frame_h);q_frame_h=en_min(q_frame_h,64*q_frame_w);
-    q_mx= -1;q_my= -1;return 1;
-}
 fn q_ui_x(x) {return ((q_screen_w-q_hud_w)*640+x*q_hud_w+640)/1280;}
 fn q_ui_y(y) {return ((q_screen_h-q_hud_h)*360+y*q_hud_h+360)/720;}
 fn q_pointer(x,y) {
@@ -62,89 +38,18 @@ fn q_pointer(x,y) {
     q_my=(((2*y+1)*q_screen_h-(q_screen_h-q_hud_h)*q_input_h)*360-1)/(q_hud_h*q_input_h);
     return 1;
 }
-fn q_hud_open(w) {
-    q_labels=engine_buffer(64*80);if q_labels {gui__zero(q_labels,64*80);}
-    q_window=w;q_canvas=load64(gui__record(w)+8);
-    q_color=gui__symbol("SDL_SetRenderDrawColor");q_line=gui__symbol("SDL_RenderDrawLine");
-    q_fill=gui__symbol("SDL_RenderFillRect");q_rect=alloc(16);q_num=alloc(32);
-    if !q_layout() {return 0;}
-    gui__int("SDL_SetRenderDrawBlendMode",q_canvas,1,0,0,0,0);
-    q_small=gui_font_open("monospace",16,1);
-    q_label=gui_font_open("sans-serif",16,1);q_copy=gui_font_open("sans-serif",19,0);
-    q_value=gui_font_open("Impact",29,0);q_big=gui_font_open("Impact",50,0);
-    q_display=gui_font_open("Impact",110,0);
-    if !q_small || !q_label || !q_copy || !q_value || !q_big || !q_display {return 0;}
+fn q_hud_layout() {
     // Fontconfig can substitute a wider face for Impact. Reserve space
     // once so the panel stays put as the weapon and round count change.
     let label=en_max(gui_text_width(q_value,q_gun_name(0)),gui_text_width(q_value,q_gun_name(1)));
     q_ammo_left=en_min(1007,1171-gui_text_width(q_big,"30")-16-label-18);
     return 1;
 }
-fn q_hud_close() {
-    if q_labels {q_text_reset();engine_buffer_free(q_labels,64*80);q_labels=0;}
-    gui_font_close(q_display);gui_font_close(q_big);gui_font_close(q_value);
-    gui_font_close(q_copy);gui_font_close(q_label);gui_font_close(q_small);
-    syscall(11,q_num,32,0,0,0,0);syscall(11,q_rect,16,0,0,0,0);return 1;
-}
-fn q_ink_set(rgb,a) {return ffi_call_i32(q_color,q_canvas,rgb>>16,(rgb>>8)&255,rgb&255,a,0);}
-fn q_pixels(x,y,w,h,rgb,a) {
-    if w<1 || h<1 {return 0;}
-    q_ink_set(rgb,a);
-    gui__put32(q_rect,x);gui__put32(q_rect+4,y);gui__put32(q_rect+8,w);gui__put32(q_rect+12,h);
-    return ffi_call_i32(q_fill,q_canvas,q_rect,0,0,0,0);
-}
 fn q_rect_at(x,y,w,h,rgb,a) {
     if !x && !y && w==1280 && h==720 {return q_pixels(0,0,q_screen_w,q_screen_h,rgb,a);}
     // Round shared edges once so adjacent translucent strips meet exactly.
     let left=q_ui_x(x);let top=q_ui_y(y);
     return q_pixels(left,top,q_ui_x(x+w)-left,q_ui_y(y+h)-top,rgb,a);
-}
-fn q_stroke(x,y,u,v,rgb,a) {
-    q_ink_set(rgb,a);return ffi_call_i32(q_line,q_canvas,q_ui_x(x),q_ui_y(y),q_ui_x(u),q_ui_y(v),0);
-}
-// Cache short HUD labels as transparent SDK layers. Include the bytes of
-// the label itself because the clock and scores share a scratch string.
-fn q_text_reset() {
-    if !q_labels {return 1;}
-    let i=0;
-    while i<64 && load64(q_labels+i*80) {gui_texture_close(load64(q_labels+i*80));i=i+1;}
-    gui__zero(q_labels,64*80);q_label_next=0;return 1;
-}
-fn q_label_draw(tex,x,y,w,h) {
-    return gui_texture_draw(q_window,tex,q_ui_x(x),q_ui_y(y),
-                            en_max(1,(w*q_hud_w+640)/1280),en_max(1,(h*q_hud_h+360)/720));
-}
-fn q_text(font,s,x,y,rgb) {
-    if !load8(s) {return 1;}
-    let cache=q_labels && h_len(s)<40;
-    if (!cache || q_mode!=1) && q_hud_w==1280 && q_hud_h==720 {
-        return gui_text_draw(q_window,font,s,rgb,q_ui_x(x),q_ui_y(y));
-    }
-    let i=0;
-    while cache && i<64 && load64(q_labels+80*i) {
-        let t=q_labels+80*i;
-        if load64(t+8)==font && load64(t+16)==rgb && h_equal(t+40,s) {
-            return q_label_draw(load64(t),x,y,load64(t+24),load64(t+32));
-        }
-        i=i+1;
-    }
-    let w=gui_text_width(font,s);let h=gui_font_height(font);
-    let tex=gui_texture_layer(q_window,w,h);
-    if tex && gui_texture_target(q_window,tex) {
-        let ok=gui_texture_clear(q_window) && gui_text_layer_draw(q_window,font,s,rgb,0,0);
-        h_assert(gui_texture_target(q_window,0),"restore HUD");
-        if ok {
-            let drawn=q_label_draw(tex,x,y,w,h);
-            if !cache {gui_texture_close(tex);return drawn;}
-            let t=q_labels+80*q_label_next;q_label_next=(q_label_next+1)%64;
-            if load64(t) {gui_texture_close(load64(t));}
-            en_vec(t,tex,font,rgb);
-            store64(t+24,w);store64(t+32,h);h_copy(t+40,s,h_len(s)+1);
-            return drawn;
-        }
-    }
-    if tex {gui_texture_close(tex);}
-    return gui_text_draw(q_window,font,s,rgb,q_ui_x(x),q_ui_y(y));
 }
 fn q_center(font,s,x,y,rgb) {return q_text(font,s,x-gui_text_width(font,s)/2,y,rgb);}
 fn q_right(font,s,x,y,rgb) {return q_text(font,s,x-gui_text_width(font,s),y,rgb);}
@@ -339,7 +244,8 @@ fn q_menu() {
     }
     q_text(q_small,"ASE",70,396,0xc0cfd7);q_choice(204,0);q_choice(410,1);
     qnu_button(70,448,536,60,button,"ENTER  >",1);
-    if !q_mode {qnu_button(70,520,536,48,"MONINPELI","N  >",0);}
+    if !q_mode && q_browser {qnu_button(70,520,536,48,"PELIKIRJASTO","ESC  >",0);}
+    else if !q_mode {qnu_button(70,520,536,48,"MONINPELI","N  >",0);}
     else {qnu_button(70,520,536,48,"PÄÄVALIKKO","BACKSPACE",0);}
     return q_solo_keys();
 }

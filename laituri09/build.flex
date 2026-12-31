@@ -38,11 +38,44 @@ fn compile_game(source,name,target) {
     if target {
         h_add(args,"--target");h_add(args,target);
         if h_equal(target,"windows-x86_64") {out=h_cat(out,".exe");}
+        else if h_equal(target,"wasm32") {out=h_cat(out,".wasm");}
         else {out=h_cat(out,".cpp");}
     }
     h_add(args,source);h_add(args,"-o");h_add(args,out);
     h_ok(args);
     return out;
+}
+// Apply the browser overlay in a disposable tree. The native SDK is also
+// used for release packaging and must never be patched by a web build.
+fn game_web(test) {
+    let stage=h_temp();
+    h_ok(h_args("cp","-aL","flexscript/lib","flexscript/libs",stage,0));
+    h_ok(h_args("cp","-aL","flexscript/platform/wasm/.",stage,0,0));
+    h_setenv("FLEXSCRIPT_LIB",h_join(stage,"libs"));
+    let dir="build/web";h_remove(dir);h_mkdir(dir);
+    h_ok(h_args("cp","-R","assets",dir,0,0));
+    compile_game("web/main.flex","web/game","wasm32");
+    if test {compile_game("tests/web.flex","test-web","wasm32");}
+    h_remove(stage);
+    let files=h_args("cp","web/index.html","flexscript/platform/wasm-host.js",0,0,0);
+    let bridge=h_args("web.js","webgl.js","webgpu.js","web-fps.js","web-rays.js","rays.wgsl");
+    h_add(bridge,"passes.js");
+    let i=0;
+    while i<h_count(bridge) {
+        h_add(files,h_join("flexscript/libs/engine",h_at(bridge,i)));i=i+1;
+    }
+    h_add(files,dir);h_ok(files);
+    // Apply the CPU driver guard to the deployed adapter only.
+    h_ok(h_args("patch","--batch","--fuzz=0","--no-backup-if-mismatch",h_join(dir,"webgl.js"),"web/webgl.patch"));
+    if test {
+        h_save("build/wasm-test.json","{\"module\":\"build/test-web.wasm\"}");
+        let report=h_out(h_ok(h_args("bun","flexscript/scripts/wasm-runner.js","build/wasm-test.json",0,0,0)));
+        h_assert(h_has(report,"\"valid\":true") && h_has(report,"\"result\":\"0\"") &&
+            h_has(report,"Web gameplay passed"),report);
+        h_print(1,"Web gameplay passed\n");
+    }
+    h_print(1,"Built build/web/game.wasm\n");
+    return 0;
 }
 fn check_program(args) {
     let p=h_wait(h_spawn(args,"","build"));
@@ -76,9 +109,17 @@ fn main(argc,argv) {
     if h_equal(mode,"windows") {target="windows-x86_64";}
     if h_equal(mode,"macos") {target="macos-cxx";}
     let run=h_equal(mode,"run");let test=h_equal(mode,"test");
-    h_assert(run || (argc<=2 && (test || target || h_equal(mode,"build"))),
-        "usage: build/make [build|run [options]|test|windows|macos]");
+    let web=h_equal(mode,"web") || h_equal(mode,"web-test");
+    let previews=h_equal(mode,"previews");
+    h_assert(run || (argc<=2 && (test || target || web || previews || h_equal(mode,"build"))),
+        "usage: build/make [build|run [options]|test|windows|macos|web|web-test|previews]");
     h_mkdir("build");sdk_prepare();
+    if web {return game_web(h_equal(mode,"web-test"));}
+    if previews {
+        let tool=compile_game("web/previews.flex","previews",0);
+        h_print(1,h_out(h_ok(h_args(tool,0,0,0,0,0))));
+        return 0;
+    }
     let game=compile_game("main.flex","laituri09",target);
     if test || target {game_tests(target);}
     if run {

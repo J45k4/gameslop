@@ -1,0 +1,15 @@
+diff --git a/webgl.js b/webgl.js
+--- a/webgl.js
++++ b/webgl.js
+@@ -3,6 +3,11 @@
+ export function webGLDevice(canvas, source, capacity) {
+     const gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: false })
+     if (!gl) throw Error("WebGL 2 unavailable")
++    // Let ENGINE_AUTO fall back to the engine's software renderer instead
++    // of queuing the full GPU workload on Chromium's CPU emulation.
++    const info = gl.getExtension("WEBGL_debug_renderer_info")
++    if (info && /SwiftShader/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)))
++        throw Error("Software WebGL driver")
+     const hdr = !!gl.getExtension("EXT_color_buffer_float")
+     let fence, submitted, volume, volumeWidth
+     const assets = new Map(), programs = new Map(), targets = new Map()

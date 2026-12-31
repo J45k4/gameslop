@@ -167,6 +167,7 @@ fn qn_ui_event(ev) {
         if q_mode==2 || q_mode==3 {
             if press && key==42 || secondary {qn_leave();return 1;}
         }else if !q_mode {
+            if q_browser && secondary {q_exit=1;return 1;}
             if press && key==17 || secondary {qn_setup();return 1;}
             if press && key==14 {return q_next_field(q_solo_mode);}
             if press && key==79 {q_solo_mode=(q_solo_mode+2)%(Q_TRAINING+2)-1;return 1;}

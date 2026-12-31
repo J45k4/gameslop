@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0e11">
+  <meta name="description" content="Browse the Gameslop library. Play Laituri 09 in your browser or download it for Windows, Linux and macOS.">
+  <title>Slop Launcher · Game library</title>
+  <link rel="icon" href="./assets/slop.svg">
+  <link rel="preload" href="./assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./assets/launcher.css">
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="grid" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="2" y="2" width="8.5" height="8.5" rx="1.8"/><rect x="13.5" y="2" width="8.5" height="8.5" rx="1.8"/><rect x="2" y="13.5" width="8.5" height="8.5" rx="1.8"/><rect x="13.5" y="13.5" width="8.5" height="8.5" rx="1.8"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C9 18 2 13.7 2 8.3 2 3.1 8 1 12 5.7 16 1 22 3.1 22 8.3c0 5.4-7 9.7-10 12.7Z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m11 6h-5m-6 11v-5M1 12h5"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4.5 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M2.5 12h19"/></symbol>
+  <symbol id="triangle" viewBox="0 0 24 24" stroke="none" fill="currentColor"><path d="M5 4c0-1.6 1.65-2.36 3-1.6l13 8c1.3.8 1.3 2.4 0 3.2L8 21.5c-1.35.8-3 0-3-1.5Z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" stroke-width="3.5"/></symbol>
+  <symbol id="map" viewBox="0 0 24 24"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></symbol>
+  <symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="2.5"/><path d="M5.5 9h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1m-13 3h.1m4.2 0h.1m4.2 0h.1m4.2 0h.1M8 15h8"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+  <symbol id="windows" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="m2 5 8-1v7H2zm9.5-1.2L22 2v9H11.5zM2 12.5h8V20l-8-1.2zm9.5 0H22V22l-10.5-1.8z"/></symbol>
+  <symbol id="linux" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="macos" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M17 1c0 3-2.3 5.3-5.2 5.1C11.6 3.5 14.3 1 17 1Zm3.6 7.5c-4.1 2.5-3.1 7.2.6 8.8-1.1 3.1-3.1 5.8-4.8 5.7-1.4 0-2.4-1-4-1s-2.7 1-4 1C6 23 3 17.5 3 13.2 3 9 5.7 6.5 8.6 6.5c1.3 0 2.7 1 3.8 1 1.1 0 2.7-1.1 4.2-1.1 1.4 0 3.1.6 4 2.1Z"/></symbol>
+</svg>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="./" aria-label="Slop Launcher home">
+      <img src="./assets/slop.svg" width="47" height="40" alt="">
+      <span>Slop <b>Launcher</b></span>
+    </a>
+    <nav class="enhanced" aria-label="Filter games">
+      <button id="all" aria-pressed="true"><svg><use href="#grid"/></svg>Library</button>
+      <button id="stars" aria-pressed="false"><svg><use href="#heart"/></svg>Favorites</button>
+    </nav>
+    <label class="search enhanced">
+      <svg><use href="#search"/></svg>
+      <input type="search" id="query" aria-label="Search games" placeholder="Search games" autocomplete="off" maxlength="80">
+      <kbd>/</kbd>
+    </label>
+    <a class="repository" aria-label="Gameslop on GitHub" title="Gameslop on GitHub" href="https://github.com/J45k4/gameslop" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.42c.58.1.79-.25.79-.56v-2.1c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.35.95.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.64 1.59.24 2.76.12 3.05a4.48 4.48 0 0 1 1.19 3.1c0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.13c0 .31.2.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+    </a>
+  </div>
+</header>
+<main class="wrap">
+  {{games}}
+  <section id="empty" role="status" hidden>
+    <div id="no-results"><svg><use href="#search"/></svg><h2>No games found</h2><p>Try a different title, genre or arena.</p></div>
+    <div id="no-stars"><svg><use href="#heart"/></svg><h2>No favorites yet</h2><p>Choose the heart on a game to keep it here.</p></div>
+    <button class="play" id="reset">Show all games</button>
+  </section>
+</main>
+<footer class="wrap"><span>Built with <a href="https://github.com/J45k4/flexscript" target="_blank" rel="noopener">Flexscript<svg><use href="#out"/></svg></a></span></footer>
+<script type="module">
+// Bind static forms to the compiled library. They still launch without Wasm.
+const $=id=>document.getElementById(id)
+for (const button of document.querySelectorAll(".guide")) {
+    if (!("commandForElement" in button)) button.onclick=()=>$(button.getAttribute("commandfor")).showModal()
+}
+async function connect() {
+    const response=await fetch("./launcher.wasm")
+    if (!response.ok) throw Error(response.statusText)
+    const {instance}=await WebAssembly.instantiate(await response.arrayBuffer())
+    const api=instance.exports, encode=new TextEncoder(), buffer=Number(api.main())
+    const query=$("query"), cards=[]
+    function refresh() {
+        const input=new Uint8Array(api.memory.buffer,buffer,257)
+        const {written}=encode.encodeInto(query.value,input)
+        input[written]=0
+        $("all").setAttribute("aria-pressed",String(!api.sl_favorites()))
+        $("stars").setAttribute("aria-pressed",String(!!api.sl_favorites()))
+        for (const {element,record,star} of cards) {
+            element.hidden=!api.sl_visible(record)
+            star.setAttribute("aria-pressed",String(!!api.sl_starred(record)))
+            star.title=api.sl_starred(record)?"Remove from favorites":"Add to favorites"
+        }
+        $("empty").hidden=cards.some(c=>!c.element.hidden)
+        $("no-results").hidden=api.sl_empty()!==1n
+        $("no-stars").hidden=api.sl_empty()!==2n
+    }
+    for (const element of document.querySelectorAll(".game")) {
+        const key="gameslop."+element.dataset.game
+        const data=encode.encode(element.dataset.search+"\0")
+        const ptr=api.__flex_alloc(BigInt(data.length))
+        new Uint8Array(api.memory.buffer,Number(ptr),data.length).set(data)
+        let saved=0n
+        try {
+            const value=localStorage.getItem(key)
+            if (/^\d{1,8}$/.test(value)) saved=BigInt(value)
+        } catch { /* Storage is optional. */ }
+        const arenas=element.querySelectorAll("input[name=arena]")
+        const record=api.sl_add(ptr,BigInt(arenas.length),saved),star=element.querySelector(".save")
+        const persist=()=>{try{localStorage.setItem(key,api.sl_settings(record).toString())}catch{}}
+        if (arenas.length) arenas[Number(api.sl_arena(record))].checked=true
+        for (const choice of arenas) choice.onchange=()=>{api.sl_pick(record,BigInt(choice.value));persist()}
+        star.onclick=()=>{api.sl_toggle(record);persist();refresh()}
+        cards.push({element,record,star})
+    }
+    $("all").onclick=()=>{api.sl_filter_favorites(0n);refresh()}
+    $("stars").onclick=()=>{api.sl_filter_favorites(1n);refresh()}
+    $("reset").onclick=()=>{query.value="";$("all").click();$("all").focus()}
+    query.oninput=refresh
+    document.addEventListener("keydown",event=>{
+        if(event.key==="/" && !event.ctrlKey && !event.metaKey && !event.altKey && event.target!==query && !document.querySelector("dialog[open]")){
+            event.preventDefault();query.focus();query.select()
+        }
+    })
+    refresh()
+    document.documentElement.classList.add("ready")
+}
+connect().catch(error=>console.warn("Static library",error))
+</script>
+</body>
+</html>
