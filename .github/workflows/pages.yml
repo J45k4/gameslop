@@ -3,10 +3,10 @@ name: Slop Launcher
 on:
   push:
     branches: [master]
-    paths: ['launcher/**', 'laituri09/**', 'holywar/**', 'wizardwars/**', '.github/workflows/pages.yml']
+    paths: ['launcher/**', 'laituri09/**', 'holywar/**', 'wizardwars/**', 'setaworld/**', '.github/workflows/pages.yml']
   pull_request:
     branches: [master]
-    paths: ['launcher/**', 'laituri09/**', 'holywar/**', 'wizardwars/**', '.github/workflows/pages.yml']
+    paths: ['launcher/**', 'laituri09/**', 'holywar/**', 'wizardwars/**', 'setaworld/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -55,6 +55,11 @@ jobs:
         run: |
           laituri09/build/flex laituri09/tests/browser.flex -o launcher/build/test-browser
           launcher/build/test-browser google-chrome launcher/build/site/laituri09/index.html
+      - name: Drive, shoot and start a job in Setaworld from the catalog
+        run: |
+          export FLEXSCRIPT_LIB="$PWD/setaworld/build/flexscript-$(cat setaworld/flexscript.lock)"
+          setaworld/build/flex setaworld/tests/browser.flex -o setaworld/build/test-browser
+          setaworld/build/test-browser google-chrome launcher/build/site/index.html
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:

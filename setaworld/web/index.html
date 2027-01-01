@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#111c25">
+<link rel="icon" href="data:,">
+<title>Setaworld</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08121b;color:#fff4db;font-family:Arial,sans-serif}
+body,main,#loading{display:grid;place-items:center}main{position:relative;width:min(100vw,177.7778vh);aspect-ratio:16/9;overflow:hidden}
+canvas,#loading{position:absolute;inset:0;width:100%;height:100%}#hud{touch-action:none;user-select:none;outline:0}
+#loading{z-index:2;background:radial-gradient(ellipse at 75% 110%,#3e5b68 0%,#132836 47%,#09121b 100%);align-content:center;gap:26px}
+#loading[hidden]{display:none}#loading img{width:min(55vw,480px)}
+#message{font:600 clamp(11px,1.3vw,16px)/1.4 monospace;text-transform:uppercase;letter-spacing:2px;text-align:center;padding:0 20px}
+progress{width:218px;height:4px;appearance:none;border:0;background:#ffffff25}
+progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress-value{background:#ffbb69}
+a{color:inherit}
+@media(pointer:coarse) and (orientation:portrait){
+  body::after{content:"Turn your phone sideways for a larger view";position:absolute;top:calc(50% + 33vw);font:600 14px Arial;text-align:center}
+}
+</style>
+</head>
+<body>
+<main>
+<canvas id="scene" width="1440" height="810" aria-label="Setaworld 3D city"></canvas>
+<canvas id="hud" width="1280" height="720" tabindex="0" aria-label="Setaworld. Enter to play. Escape for controls."></canvas>
+<div id="loading" role="status"><img src="./assets/title.svg" alt="Setaworld"><progress id="progress" max="12" value="0"></progress><span id="message">Opening Port Seta</span></div>
+<a id="library" href="../" hidden>Slop Launcher</a>
+</main>
+<script type="module">
+const $=id=>document.getElementById(id)
+const scene=$("scene"),hud=$("hud"),ctx=hud.getContext("2d"),decoder=new TextDecoder()
+const textures=[/* material URLs */]
+$("progress").max=textures.length+2
+const saveKey="gameslop.setaworld.career.v1"
+let app,game,device,handle,dirty=true
+let audio,end=0
+function wake(){
+  try{
+    audio??=new AudioContext()
+    if(audio.state==="suspended")audio.resume().catch(()=>{})
+  }catch{}
+}
+function stream(){
+  if(!audio||audio.state!=="running")return
+  const n=Math.min(2048,Math.round((audio.currentTime+.064-end)*24000))
+  if(n<100)return
+  const p=Number(game.samples(BigInt(n)))
+  if(!p)return
+  const data=new Int16Array(app.memory.buffer,p,n),buf=audio.createBuffer(1,n,24000)
+  const channel=buf.getChannelData(0)
+  for(let i=0;i<n;++i)channel[i]=data[i]/32768
+  const source=audio.createBufferSource()
+  source.buffer=buf;source.connect(audio.destination)
+  end=Math.max(end,audio.currentTime);source.start(end);end+=buf.duration
+}
+const fonts=["","bold 13px monospace","bold 17px Arial","bold 23px Arial","900 28px Arial","900 43px Arial","italic 900 68px Arial","italic 900 31px Arial","bold 15px monospace","italic 900 48px Arial"]
+function color(rgb,a=255){return "#"+(rgb*256+a).toString(16).padStart(8,"0")}
+function string(p){
+  const b=new Uint8Array(app.memory.buffer)
+  return decoder.decode(b.subarray(p,b.indexOf(0,p)))
+}
+function syscall(id,...args){
+  const [a,b,c,d,e,f]=args.map(Number)
+  switch(Number(id)){
+    case 101:ctx.fillStyle=color(e,f);ctx.fillRect(a,b,c,d);break
+    case 102:ctx.strokeStyle=color(e);ctx.lineWidth=f;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.stroke();break
+    case 103:
+      ctx.font=fonts[a];ctx.fillStyle=color(e,f)
+      if(a>=6){ctx.shadowColor="#05131fcc";ctx.shadowBlur=5;ctx.shadowOffsetY=2}
+      ctx.fillText(string(b),c,d)
+      if(a>=6){ctx.shadowBlur=0;ctx.shadowOffsetY=0}
+      break
+    case 104:ctx.font=fonts[a];return Math.ceil(ctx.measureText(string(b)).width)
+    case 105:
+      ctx.beginPath();ctx.arc(a,b,c,0,Math.PI*2)
+      if(f){ctx.lineWidth=f;ctx.strokeStyle=color(d,e);ctx.stroke()}
+      else {ctx.fillStyle=color(d,e);ctx.fill()}
+      break
+    case 106:{
+      const gradient=ctx.createLinearGradient(a,b,a,b+d)
+      gradient.addColorStop(0,color(e,f));gradient.addColorStop(1,color(e,0))
+      ctx.fillStyle=gradient;ctx.fillRect(a,b,c,d);break
+    }
+    case 107:ctx.drawImage(document.querySelector("#loading img"),a,b,c,c*116/562);break
+    case 108:ctx.save();ctx.beginPath();ctx.arc(a,b,c,0,Math.PI*2);ctx.clip();break
+    case 109:ctx.restore();break
+    case 110:{
+      const gradient=ctx.createLinearGradient(a,b,a+c,b)
+      gradient.addColorStop(0,color(e,f));gradient.addColorStop(1,color(e,0))
+      ctx.fillStyle=gradient;ctx.fillRect(a,b,c,d);break
+    }
+    case 111:
+      try {localStorage.setItem(saveKey,JSON.stringify([a,b,c,d]))} catch {}
+      break
+    default:return this.defaultSyscall(id,...args)
+  }
+  return 1
+}
+function capture(){
+  if(document.pointerLockElement!==hud){
+    try { hud.requestPointerLock()?.catch(()=>{}) } catch {}
+  }
+}
+function controls(){
+  game.use_touch(BigInt(matchMedia("(pointer:coarse)").matches))
+  function point(e){
+    const r=hud.getBoundingClientRect()
+    return [BigInt(Math.round((e.clientX-r.left)*1280/r.width)),BigInt(Math.round((e.clientY-r.top)*720/r.height))]
+  }
+  for(const name of ["keydown","keyup"]){
+    addEventListener(name,e=>{
+      if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return
+      e.preventDefault()
+      if(name==="keydown"){wake();game.use_touch(0n)}
+      game.key(BigInt(e.keyCode),BigInt(name==="keydown"))
+      if(name==="keydown"&&e.key==="Enter"&&game.active())capture()
+      dirty=true
+    })
+  }
+  for(const [name,phase] of [["touchstart",0n],["touchmove",1n],["touchend",2n],["touchcancel",2n]]){
+    hud.addEventListener(name,e=>{
+      e.preventDefault()
+      if(name==="touchend")wake()
+      for(const t of e.changedTouches)game.touch(BigInt(t.identifier),phase,...point(t))
+      dirty=true
+    },{passive:false})
+  }
+  hud.addEventListener("mousedown",e=>{
+    e.preventDefault();wake()
+    game.click(BigInt(e.button),1n,...point(e))
+    if(game.active())capture()
+    dirty=true
+  })
+  addEventListener("mouseup",e=>{game.click(BigInt(e.button),0n,...point(e));dirty=true})
+  hud.addEventListener("contextmenu",e=>e.preventDefault())
+  addEventListener("mousemove",e=>{
+    if(!game.active()){game.mouse_at(...point(e));dirty=true;return}
+    if(document.pointerLockElement===hud||(!document.pointerLockElement&&e.buttons)){
+      game.look(BigInt(Math.round(e.movementX)),BigInt(Math.round(e.movementY)))
+    }
+  })
+  addEventListener("blur",()=>{game.focus_lost();dirty=true})
+  document.addEventListener("pointerlockchange",()=>{
+    if(!document.pointerLockElement&&game.active()){game.focus_lost();dirty=true}
+  })
+}
+function fail(error){
+  console.error(error)
+  $("loading").hidden=false
+  $("progress").hidden=true
+  $("message").textContent=String(error)
+}
+async function loadTexture(url,slot){
+  const blob=await (await fetch(url)).blob()
+  const bitmap=await createImageBitmap(blob,{colorSpaceConversion:"none"})
+  const {width:w,height:h}=bitmap
+  const scratch=document.createElement("canvas")
+  scratch.width=w;scratch.height=h
+  const c=scratch.getContext("2d")
+  c.drawImage(bitmap,0,0);bitmap.close()
+  const bytes=c.getImageData(0,0,w,h).data
+  const p=game.engine_buffer(BigInt(bytes.length))
+  if(!p) throw Error("Insufficient texture memory")
+  new Uint8Array(app.memory.buffer,Number(p),bytes.length).set(bytes)
+  if(!game.receive_map(BigInt(slot),p,BigInt(w),BigInt(h))) throw Error("Could not load a material")
+  game.engine_buffer_free(p,BigInt(bytes.length))
+  $("progress").value++
+}
+function frame(now){
+  try{
+    if(dirty||game.active()){
+      dirty=false
+      if(game.leaving()){device.close();location.assign($("library").href);return}
+      game.frame(BigInt(Math.round(now*1000)))
+      if(!device.render()) throw Error("Could not present Setaworld")
+      scene.dataset.backend=device.backend
+      ctx.clearRect(0,0,1280,720);ctx.textBaseline="top"
+      game.overlay()
+      const state=string(Number(game.state_text()))
+      if(hud.getAttribute("aria-label")!==state)hud.setAttribute("aria-label",state)
+      stream()
+      if(!game.active()&&document.pointerLockElement)document.exitPointerLock()
+      $("loading").hidden=true
+    }
+    requestAnimationFrame(frame)
+  }catch(e){fail(e)}
+}
+try{
+  const [{instantiateFlexscript},{connectEngine},binary]=await Promise.all([
+    import("./wasm-host.js"),import("./web.js"),fetch("./game.wasm")])
+  app=await instantiateFlexscript(await binary.arrayBuffer(),{syscall,stderr:b=>console.error(decoder.decode(b))})
+  game=app.exports
+  handle=game.main()
+  if(!handle) throw Error("Could not allocate the scene")
+  $("progress").value++
+  await Promise.all(textures.map(loadTexture))
+  if(!game.game_open()) throw Error("Could not create Port Seta ("+game.err()+")")
+  try{
+    const record=JSON.parse(localStorage.getItem(saveKey))
+    if(Array.isArray(record)&&record.length===4&&record.every(Number.isSafeInteger))game.restore(...record.map(BigInt))
+  }catch{}
+  device=await connectEngine(scene,app.instance,handle,{rayTracing:false})
+  $("progress").value++
+  hud.focus()
+  controls()
+  requestAnimationFrame(frame)
+}catch(e){fail(e)}
+</script>
+</body>
+</html>

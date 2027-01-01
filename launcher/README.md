@@ -20,6 +20,11 @@ desktop browser with WebGPU or WebGL 2.
 drills in the browser. Choose a starting map, then select **Play solo**
 or **Practice** in the game. Modes with their own map ignore this selection.
 
+[Setaworld](../setaworld/README.md) opens a single-player city. Choose
+**Play now** to explore Port Seta, then press **E** beside the orange coupe
+or **F** to start a job. The game has its own [SDK lock](../setaworld/flexscript.lock)
+and [browser playtest](../setaworld/tests/browser.flex).
+
 ## Build and test
 
 On Linux x86-64 or WSL, install Git, gzip, GNU patch, the latest
@@ -72,6 +77,9 @@ laituri09/build/flex launcher/tests/browser.flex -o launcher/build/test-catalog
 launcher/build/test-catalog chromium launcher/build/site/index.html
 laituri09/build/flex laituri09/tests/browser.flex -o launcher/build/test-browser
 launcher/build/test-browser chromium launcher/build/site/laituri09/index.html
+export FLEXSCRIPT_LIB="$PWD/setaworld/build/flexscript-$(cat setaworld/flexscript.lock)"
+setaworld/build/flex setaworld/tests/browser.flex -o setaworld/build/test-browser
+setaworld/build/test-browser chromium launcher/build/site/index.html
 ```
 
 ## Register another game

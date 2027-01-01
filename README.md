@@ -32,6 +32,14 @@ Land with your squad in the Battle of Enfeil. Cross the shield, plant a charge a
 
 Choose one of four arenas and duel a wizard, fight waves of enemies or explore the castle in Sandbox. Open **Practice** for unlimited retries. Press **P** to change your sparring partner and **Enter** to reset the drill. Matches in the launcher run locally in your browser.
 
+[![Setaworld on Palm Strand](setaworld/assets/cover.webp)](https://j45k4.github.io/gameslop/setaworld/)
+
+### Setaworld
+
+[Play Setaworld](https://j45k4.github.io/gameslop/setaworld/) · [Player guide](setaworld/README.md)
+
+Explore Port Seta on foot or behind the wheel. Press **E** to take the orange coupe, **M** for the city map or **F** to choose a race, a delivery, a dock raid or a shooting challenge. Setaworld is single-player.
+
 ## Development
 
-The [launcher](launcher/README.md) and all three games use [Flexscript](https://github.com/J45k4/flexscript). GitHub Actions compiles the browser versions to WebAssembly, runs tests and publishes the static site to GitHub Pages.
+The [launcher](launcher/README.md) and all four games use [Flexscript](https://github.com/J45k4/flexscript). GitHub Actions compiles the browser versions to WebAssembly, runs tests and publishes the static site to GitHub Pages.
