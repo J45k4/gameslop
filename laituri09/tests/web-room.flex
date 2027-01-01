@@ -121,6 +121,13 @@ fn check_rooms() {
     h_assert(qn_phase==2 && !qn_hello && qw_online(),"reply exchange can exceed packet timeout");
     rtc__opened(guest);frame(16);
     h_assert(qn_hello && rtc__front_size(guest)==128 && gui__u32(rtc__front(guest)+8)==qn_code,"guest hello");
+    let control=gui__zero(qn_wire,128);gui__put32(control,QN_MAGIC);gui__put32(control+4,2);
+    h_assert(qnet_send(0,control) && !qnet_send(0,control),"coalesce identical held controls");
+    gui__put32(control+12,8);
+    h_assert(qnet_send(0,control),"press forwarded immediately");
+    frame(150);h_assert(qnet_send(0,control),"repeat held controls before timeout");
+    gui__put32(control+16,4);
+    h_assert(qnet_send(0,control) && qnet_send(0,control),"preserve consecutive tap events");
     rtc__end(guest,0);frame(16);
     h_assert(qw_notice() && !qw_online() && h_equal(qw_room_step(),"setup"),"host disconnect");
     qw_room_leave();rtc__attach(0);return 1;

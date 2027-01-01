@@ -8,6 +8,8 @@ global qnet_error=0;
 global qwr_peers=0;
 global qwr_pending= -1;
 global qwr_notice=0;
+global qwr_last_input=0;
+global qwr_last_send=0;
 
 fn qwr_id(slot) {
     if !qwr_peers || slot<0 || slot>5 {return 0;}
@@ -15,6 +17,7 @@ fn qwr_id(slot) {
 }
 fn qwr_bind(slot,id) {
     if !id {return 0;}
+    if !slot {qwr_last_send=0;}
     store64(qwr_peers+slot*8,id);qwr_pending=slot;qwr_notice=0;return 1;
 }
 fn qnet_open(slot) {return rtc_state(qwr_id(slot))==RTC_OPEN;}
@@ -41,8 +44,16 @@ fn qnet_host(port) {
 }
 fn qnet_join(address,port) {return qnet_host(port);}
 fn qnet_send(slot,ptr) {
-    let size=QNT_FRAME;if !slot {size=128;}
-    return rtc_send(qwr_id(slot),ptr,size);
+    if slot {return rtc_send(qwr_id(slot),ptr,QNT_FRAME);}
+    // The ordered channel reliably delivers the last held controls. Send
+    // changes and one-shot actions immediately, but only repeat unchanged
+    // input as a heartbeat well inside the host's 500 ms release timeout.
+    let now=gui_ticks();
+    if !qwr_last_input {qwr_last_input=h_take(128);}
+    if qwr_last_send && now-qwr_last_send<150 && gui__u32(ptr+4)==2 &&
+       !gui__u32(ptr+16) && h_bytes(ptr,qwr_last_input,128) {return 0;}
+    if !rtc_send(qwr_id(0),ptr,128) {return 0;}
+    bytes_copy(qwr_last_input,ptr,128);qwr_last_send=now;return 1;
 }
 fn qnet_recv(slot,ptr) {
     let id=qwr_id(slot);let n=rtc_peek(id);if !n {return 0;}
