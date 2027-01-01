@@ -55,6 +55,12 @@ fn qw_advance(now) {
     q_advance(now,dt);qw_room_tick(previous);
     return 1;
 }
+// Keep receiving control messages between slow or suspended animation
+// frames. Both paths use the same clock, so a timer never repeats a tick.
+fn qw_poll(now) {
+    if !qw_online() || now-qw_now<100000 {return 0;}
+    return qw_advance(now);
+}
 fn qw_frame(now) {
     if q_exit {return 0;}
     qw_advance(now);q_count_frame(now);

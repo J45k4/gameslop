@@ -249,11 +249,12 @@ function bindRoom() {
     try { $("nickname").value=localStorage.getItem("laituri09.name")||"" } catch {}
     role(invited)
     if (invited || new URLSearchParams(location.search).get("multiplayer")==="1") open()
-    // Background tabs can lose animation frames while players share links.
+    // Visible tabs can also lose animation frames during software rendering.
     setInterval(()=>{
-        if (!document.hidden || busy || !game.qw_online()) return
-        game.qw_advance(BigInt(Math.round(performance.now()*1000)))
-        rtc.pump();dirty=true
+        if (busy || !game.qw_online()) return
+        if (game.qw_poll(BigInt(Math.round(performance.now()*1000)))) {
+            rtc.pump();dirty=true
+        }
     },100)
 }
 function color(rgb,alpha=255) {
@@ -418,9 +419,9 @@ async function boot() {
     if (!game.qw_open(field)) throw Error("Game initialization")
     rtc=connectWebRTC(app.instance,{configuration,label:"laituri09"})
     bind();bindRoom()
-    async function frame(now) {
+    async function frame() {
         try {
-            const time=BigInt(Math.round(now*1000))
+            const time=BigInt(Math.round(performance.now()*1000))
             const redraw=dirty || game.qw_animating() || device?.refining || !device
             if (redraw) {
                 dirty=false

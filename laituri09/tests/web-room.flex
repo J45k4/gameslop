@@ -23,6 +23,20 @@ fn room_connect(id) {
     h_assert(qwr_pending<0 && (qw_can_start() || qw_in_match()),"joined and ready");
     return 1;
 }
+fn check_slow_presenter(id) {
+    // At 50 Hz a tab can receive more than a full queue between renders.
+    // Keep the game clock and the transport alive without drawing a frame.
+    let i=0;
+    while i<80 {
+        let input=rtc__incoming(id,128);h_assert(input,"room for control message");
+        gui__zero(input,128);gui__put32(input,QN_MAGIC);gui__put32(input+4,2);
+        gui__put32(input+8,qn_generation);
+        test_us=test_us+20000;i=i+1;
+        h_assert(qw_poll(test_us)==(i%5==0),"poll after a 100 ms gap");
+    }
+    h_assert(!rtc_peek(id) && rtc_state(id)==RTC_OPEN && !qw_poll(test_us),"drain without repeating a tick");
+    return 1;
+}
 fn check_late_join() {
     let existing=qwr_id(1);let generation=qn_generation;
     qn_countdown=0;q_time=75000;
@@ -74,6 +88,7 @@ fn check_rooms() {
     }
     h_assert(qw_full() && !qw_invite(200) && qw_begin(),"full lobby starts");
     frame(16);h_assert(qw_live() && !qn_offline && qn_phase==4,"network match");
+    check_slow_presenter(qwr_id(1));
     press(41);press(17);h_assert(!qw_room_step() && !qw_can_add(),"full match has no invite");press(40);
     rtc__incoming(qwr_id(4),127);frame(16);
     h_assert(!qnet_open(4) && qn_humans()==5,"short input drops only its sender");
