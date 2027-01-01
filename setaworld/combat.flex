@@ -55,7 +55,9 @@ fn crowd_init() {
     let i=0;
     while i<6 {
         let heading=0;if i%2 {heading=180000;}
-        add_person(300700+i%3*1220,39500+i*17600,heading,1,0);
+        let promenade=300700+i%3*1220;
+        if i>=3 {promenade=297760+i%3*236;}
+        add_person(promenade,39500+i*17600,heading,1,0);
         add_person(277520,31200+i*29800,heading,1,0);
         i=i+1;
     }

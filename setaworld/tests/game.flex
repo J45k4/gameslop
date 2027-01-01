@@ -181,10 +181,33 @@ fn test_sound() {
     press(86);check(!samples(1100),"mute");press(86);audio_enabled=0;
     return 1;
 }
+fn test_promenade() {
+    recover();start_job(4);
+    walk_to(range_x-6200,range_z,0);advance(20);
+    check(!stage,"walk clear of the pedestrian path before the range opens");
+    walk_to(range_x-2400,range_z+7700,0);advance(20);
+    check(stage && yaw>52000 && yaw<72000 && pitch>0,
+        "approach from Palm Strand and face the middle of the boards");
+    let i=0;let clear=1;
+    while i<sentries {
+        let a=actor(i);
+        if in_firing_lane(get(a,A_HOME_X),get(a,A_HOME_Z)) {clear=0;}
+        i=i+1;
+    }
+    check(clear,"no civilian starts in front of the range");
+    let a=actor(10);let x=range_x-5525;
+    put(a,AX,x);put(a,AZ,range_z);put(a,A_YAW,90000);put(a,A_SCARED,0);
+    pedestrian_step(a,x,range_z,8100);
+    check(get(a,AX)==x && get(a,A_YAW)== -90000,"keep walkers behind the firing line");
+    walk_to(x+430,range_z,0);
+    pedestrian_step(a,x,range_z,430);
+    check(get(a,AX)<x && get(a,A_MOVING),"nearby pedestrian can walk away");
+    return 1;
+}
 fn main() {
     if !scene_init() || !game_open() {say("scene creation failed\n");return 1;}
     test_world();test_controls();test_driving();test_shooting();race_and_delivery();test_hostiles();test_sound();
-    test_career();test_touch();
+    test_career();test_touch();test_promenade();
     say(join("Checks ",num(assertions)));say("\n");
     if failures {return failures;}
     say("Setaworld gameplay passed\n");return 0;

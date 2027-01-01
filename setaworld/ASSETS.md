@@ -6,6 +6,9 @@ are `blocks.webp` and `shops.webp`. The [building](design/buildings.png)
 and [character](design/characters.png) references guided separate surface
 atlases for `landmarks.webp`, `heads.webp` and `outfits.webp`. The big
 reference sheets live outside the web build.
+The WebP images in `design/` are in-engine captures. The cast and vehicle
+lineups use fixed camera positions and poses. To encode a capture at its
+original resolution, run `build/materials --still frame.png output.webp`.
 
 The following source photographs and environment maps are from
 [Poly Haven under CC0](https://polyhaven.com/license).

@@ -78,10 +78,16 @@ fn main(argc,argv) {
     h_environment(argc,argv);ctx=image_context_scalar();
     if argc==3 && h_equal(load64(argv+8),"--sky") {return 1-pack_sky(load64(argv+16));}
     if argc==2 && h_equal(load64(argv+8),"--design") {return pack_design();}
+    if argc==4 && h_equal(load64(argv+8),"--still") {
+        let frame=image_load(ctx,load64(argv+16));h_assert(frame,image_error(ctx));
+        h_assert(image_save(ctx,frame,load64(argv+24),90),image_error(ctx));
+        image_free(frame);image_context_free(ctx);return 0;
+    }
     if argc==2 {
         let i=image_load(ctx,load64(argv+8));h_assert(i,image_error(ctx));
         return 1-save_map(i,"cover",91);
     }
+    h_assert(argc==1,"usage: materials [cover.png|--sky input.hdr|--design|--still frame.png output.webp]");
     pack_sky("build/source/kloofendal_48d_partly_cloudy_puresky.hdr");
     pack_clouds();
     pack_map("seaside_rock.jpg","rock",512,83);

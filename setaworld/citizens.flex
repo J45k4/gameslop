@@ -1,5 +1,10 @@
 import "combat.flex";
 
+// Keep the promenade footpath inland of the range. A walker fleeing a
+// shot must obey the same boundary as one following their usual route.
+fn in_firing_lane(x,z) {
+    return x>range_x-5520 && abs1(z-range_z)<12300;
+}
 fn pedestrian_step(a,x,z,dist) {
     let scared=get(a,A_SCARED);
     let direction=get(a,A_YAW);
@@ -12,8 +17,12 @@ fn pedestrian_step(a,x,z,dist) {
     }
     let u=x+sin1(direction)*speed/100000;
     let v=z-cos1(direction)*speed/100000;
-    if abs1(v-get(a,A_HOME_Z))>28200 || abs1(u-get(a,A_HOME_X))>16400 ||
-       obstructed(u,v,311,0) || vehicle_at(u,v,310,0) || dist<780 {
+    // Let a pedestrian already close to the player step away. Blocking
+    // both directions left them turning in place in front of the camera.
+    let approaching=dist<1000 && sq(u-px)+sq(v-pz)<sq(x-px)+sq(z-pz);
+    if approaching || in_firing_lane(u,v) ||
+       abs1(v-get(a,A_HOME_Z))>28200 || abs1(u-get(a,A_HOME_X))>16400 ||
+       obstructed(u,v,311,0) || vehicle_at(u,v,310,0) {
         put(a,A_YAW,angle(direction+180000));put(a,A_WAIT,350);
         put(a,A_SCARED,0);put(a,A_MOVING,0);
     }else {

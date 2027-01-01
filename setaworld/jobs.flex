@@ -197,11 +197,14 @@ fn job_step() {
         if stage==2 && !car_id && length2(px+502000,pz-43500)<3200 {return complete();}
     }
     if mission==4 {
-        if !stage && distance<8500 && !car_id {
-            stage_step();supply();yaw=90000;pitch= -1500;facing=yaw;
+        if !stage && distance<8500 && px>=range_x-4100 && !car_id {
+            stage_step();supply();
+            // Frame the middle of the boards from either end of the line.
+            let dx=board_x(1)-px;let dz=range_z-pz;
+            yaw=bearing(dx,dz);pitch=fixed3_atan2_mdeg(435,length2(dx,dz));facing=yaw;
             inform("Aim across the water",2000);
         }
-        if stage && distance>11000 {stage=0;}
+        if stage && (distance>11000 || px<range_x-4650) {stage=0;}
         if target_mask==63 {return complete();}
     }
     return 1;

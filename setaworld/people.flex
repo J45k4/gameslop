@@ -92,7 +92,7 @@ fn band(y,rx,rz,z) {
 }
 fn tailored(slot) {return put(person_shapes,slot,end_mesh());}
 fn body_models() {
-    skin_mesh=engine_buffer(32);person_shapes=engine_buffer(16*8);
+    skin_mesh=engine_buffer(32);person_shapes=engine_buffer(18*8);
     start_mesh();profile(-33,0,0,8);band(-28,165,115,8);band(19,178,125,6);
     band(36,166,125,6);band(62,185,134,8);band(121,179,131,3);
     band(188,180,126,0);band(206,169,121,-4);band(246,180,134,-5);
@@ -119,6 +119,13 @@ fn body_models() {
     band(124,67,70,5);band(137,0,0,6);tailored(6);
     start_mesh();profile(24,0,0,-5);band(29,110,128,-4);
     band(65,111,125,-6);band(111,102,110,3);band(145,65,76,2);band(159,0,0,0);tailored(7);
+    // Taper the side locks into the curve of the jaw and tie the hair
+    // behind the crown. The head and bun turn together.
+    start_mesh();profile(-97,0,0,47);band(-80,11,21,32);band(-47,16,50,18);
+    band(-10,22,69,11);band(24,24,76,5);band(62,21,63,0);band(91,13,44,6);
+    band(106,0,0,6);tailored(16);
+    start_mesh();profile(-71,0,0,0);band(-57,44,51,3);band(-32,68,67,0);
+    band(0,77,76,0);band(31,68,67,-8);band(58,47,45,-14);band(72,0,0,-19);tailored(17);
     start_mesh();paving(0,0,0,1010,763,1000,1000);actor_shadow=end_mesh();
     return 1;
 }

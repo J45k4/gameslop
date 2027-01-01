@@ -390,9 +390,62 @@ fn fenders(p,side) {
     box(p,tan_trim,side*933,305,0,78,129,1810);
     return 1;
 }
-fn car_trim(p,mode,paint_id,parts) {
+fn front_trim(p,mode,patrol_car) {
+    let c=body_rise(mode);
+    if !mode {
+        bevel(p,car_black,0,320,-2227,867,165,74,25);
+        box(p,car_alloy,0,312,-2268,850,14,9);
+        box(p,car_black,0,553,-2226,681,89,31);
+        box(p,car_silver,0,556,-2252,97,32,14);
+        return 1;
+    }
+    // The saloon's chrome grille sits above the rubber bumper. The 4x4
+    // has a deep contrasting valance, inset fog lamps and a skid plate.
+    let trim=car_black;
+    if mode==2 {trim=tan_trim;}
+    if patrol_car {trim=police_blue;}
+    let h=117;if mode==2 {h=195;}
+    bevel(p,trim,0,379+c,-2191,1795,h,243,51);
+    box(p,car_alloy,0,428+c,-2309,1662,19,21);
+    bevel(p,car_black,0,324+c,-2311,885,109,42,18);
+    bevel(p,car_alloy,0,550+c,-2248,714,206,68,31);
+    bevel(p,car_black,0,551+c,-2286,671,171,24,10);
+    let bars=4;if mode==2 {bars=2;}
+    let i=0;
+    while i<bars {
+        box(p,car_silver,0,470+c+(2*i+1)*81/bars,-2303,647,12,16);i=i+1;
+    }
+    if mode==2 {
+        bevel(p,tan_trim,0,341,-2223,1491,192,87,28);
+        bevel(p,car_alloy,0,305,-2276,910,121,22,10);
+        box(p,car_black,0,550+c,-2318,104,75,31);
+    }else {
+        box(p,car_alloy,0,549+c,-2314,15,168,12);
+    }
+    let s= -1;
+    while s<=1 {
+        // Paired reflectors and amber corner markers.
+        bevel(p,car_black,s*588,552+c,-2219,492,187,94,23);
+        bevel(p,car_alloy,s*568,552+c,-2268,403,163,25,10);
+        bevel(p,car_light,s*558,552+c,-2285,348,118,16,7);
+        box(p,car_silver,s*559,552+c,-2297,24,125,14);
+        bevel(p,car_side,s*787,552+c,-2265,80,161,39,13);
+        bevel(p,car_black,s*620,355+c,-2310,263,112,39,17);
+        bevel(p,car_light,s*620,355+c,-2330,202,67,13,6);
+        if mode==2 {
+            box(p,car_black,s*293,309,-2293,146,49,21);
+            box(p,car_black,s*163,550+c,-2309,34,168,13);
+        }else {
+            box(p,car_silver,s*212,550+c,-2307,8,157,8);
+        }
+        s=s+2;
+    }
+    return 1;
+}
+fn car_trim(p,mode,paint_id,parts,patrol_car) {
     let rise=body_rise(mode);
     weatherstrip(p,mode);interior(p,mode,parts);
+    front_trim(p,mode,patrol_car);
     let s= -1;
     while s<=1 {
         bevel(p,car_black,s*959,894+rise,-646,260,121,179,49);
@@ -404,9 +457,6 @@ fn car_trim(p,mode,paint_id,parts) {
         box(p,car_silver,s*954,785+rise,handle,27,35,174);
         if mode {box(p,car_silver,s*952,785+rise,500,27,39,173);}
         box(p,car_side,s*918,538+rise,-1964,41,61,125);
-        bevel(p,car_black,s*564,536+rise,-2201,487,144,76,30);
-        bevel(p,car_light,s*558,551+rise,-2240,415,78,41,16);
-        box(p,car_side,s*757,546+rise,-2258,67,61,32);
         let pipes=1+(!mode);let i=0;
         while i<pipes {
             let x=s*(607-i*136);
@@ -414,6 +464,9 @@ fn car_trim(p,mode,paint_id,parts) {
             rot(cylinder(p,car_black,x,235,2300,51,4,16),90000,0,0);i=i+1;
         }
         if !mode {
+            bevel(p,car_black,s*564,536,-2201,487,144,76,30);
+            bevel(p,car_light,s*558,551,-2240,415,78,41,16);
+            box(p,car_side,s*757,546,-2258,67,61,32);
             rot(box(p,car_black,s*545,1022,2030,74,152,124),-6800,0,0);
             box(p,car_side,s*770,436,2225,121,30,17);
             box(p,car_black,s*936,352,0,29,44,1820);
@@ -423,8 +476,6 @@ fn car_trim(p,mode,paint_id,parts) {
             box(p,car_light,s*611,322,-2249,185,69,42);
         }else {
             box(p,car_silver,s*950,456+rise,0,35,28,1834);
-            box(p,car_alloy,s*9,562+rise,-2231,634,186,55);
-            box(p,car_black,s*9,562+rise,-2262,586,144,31);
         }
         if mode==2 {
             fenders(p,s);box(p,car_black,s*604,roof_height(mode)+61,503,92,93,1970);
@@ -436,13 +487,8 @@ fn car_trim(p,mode,paint_id,parts) {
     if !mode {
         put(parts,6,bevel(p,paint_id,0,1115,2060,1740,56,242,24));
         box(p,car_black,0,1087,2060,1721,15,237);
-    }else {
-        let i=0;
-        while i<4 {box(p,car_alloy,0,507+rise+i*35,-2283,605,8,12);i=i+1;}
     }
     box(p,car_black,0,219,2183,1550,164,188);
-    bevel(p,car_black,0,369+rise,-2208,1190,138,92,39);
-    box(p,car_alloy,0,354+rise,-2260,1060,19,23);
     box(p,car_black,0,182,-2169,1690,69,204);
     bevel(p,car_black,0,459+rise,2221,542,204,49,22);
     box(p,car_plate,0,463+rise,2250,475,143,17);
@@ -481,13 +527,20 @@ fn add_car(x,z,yaw,model,colour,driver) {
     bevel(body,car_black,0,706+rise,2205,1710,185,75,31);
     put(v,TAIL,shape(body,tail_mesh(mode),car_running,0,0,0));
     flags(shape(root,shadow_plane,wheel_shadow,0,27,0),ENGINE_NO_SHADOW);
-    car_trim(fine,mode,m,parts);
+    car_trim(fine,mode,m,parts,model==3);
     if model==3 {
         box(body,steel,0,1530,71,1220,117,344);
         put(v,BEACON,box(body,car_red,-357,1610,71,502,119,302));
         put(v,BEACON+1,box(body,car_blue,357,1610,71,502,119,302));
-        box(body,police_blue,0,502,0,1890,420,1794);
+        box(body,police_blue,0,501,0,1890,429,1794);
         box(body,yellow,0,751,0,1920,76,1788);
+        let s= -1;
+        while s<=1 {
+            box(body,police_blue,s*881,465,-2048,91,359,280);
+            box(body,police_blue,s*879,466,2023,96,358,308);
+            box(body,yellow,s*917,747,2025,43,66,294);
+            s=s+2;
+        }
         box(body,police_blue,0,358,2228,1716,256,38);
     }
     wheel(v,0,-1,-1);wheel(v,1,1,-1);wheel(v,2,-1,1);wheel(v,3,1,1);

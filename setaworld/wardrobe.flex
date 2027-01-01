@@ -71,7 +71,7 @@ fn cast_detail(p,head,hips,kind,index,coat,hair) {
     if kind!=1 || tote {person_part(p,12+style,coat_mat,0,63,0);}
     let s= -1;
     while s<=1 {
-        if style>=2 {bevel(head,hair,s*92,2,43,38,161,142,18);}
+        if style>=2 {rot(person_part(head,16,hair,s*91,0,19),0,0,-s*5700);}
         if !kind {
             rot(box(p,ivory,s*160,526,79,16,123,17),19000,0,s*48500);
             box(hips,denim,95*s,-58,113,139,145,24);
@@ -96,7 +96,7 @@ fn cast_detail(p,head,hips,kind,index,coat,hair) {
         box(head,ochre,0,72,125,64,15,5);
     }
     if style>=2 {
-        bevel(head,hair,0,96,98,151,151,142,61);
+        person_part(head,17,hair,0,76,112);
         if tote {
             box(p,ivory,237,254,-24,24,451,49);
             bevel(p,ivory,267,57,-38,116,324,268,22);
