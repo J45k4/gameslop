@@ -332,7 +332,7 @@ function send(kind,key=0,x=0,y=0,dx=0,dy=0,button=0) {
 }
 // Map physical key positions to the same USB HID scancodes SDL sends.
 const keys={Enter:40,NumpadEnter:40,Escape:41,Backspace:42,Tab:43,Space:44,F3:60,F4:61,F11:68,
-    ArrowRight:79,ArrowLeft:80,ArrowDown:81,ArrowUp:82,ControlLeft:224,ControlRight:224}
+    ArrowRight:79,ArrowLeft:80,ArrowDown:81,ArrowUp:82,ControlLeft:224,ControlRight:224,ShiftLeft:225,ShiftRight:229}
 for(let i=0;i<26;i++) keys["Key"+String.fromCharCode(i+65)]=4+i
 for(let i=1;i<=9;i++) keys["Digit"+i]=29+i
 function keyboard(event) {

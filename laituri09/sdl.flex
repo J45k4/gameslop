@@ -1,7 +1,6 @@
 // Native drawing and audio sinks. Simulation, layout and mixing are shared.
 import "gui/draw.flex";
-global qs_queue=0;
-global qs_size=0;
+import "sound-sdl.flex";
 global q_canvas=0;
 global q_color=0;
 global q_fill=0;
@@ -16,13 +15,7 @@ fn q_layout() {
     q_screen_w=w;q_screen_h=h;
     q_input_w=en_max(1,gui_width(q_window));q_input_h=en_max(1,gui_height(q_window));
     q_hud_w=en_min(w,(h*16+4)/9);q_hud_h=en_min(h,(w*9+8)/16);
-    // Keep the 3D pixel budget at 720p on large displays. The SDK can
-    // further reduce the backing image on a software renderer.
-    let scale=100000;
-    if w*h>1280*720 {scale=fixed3_root(1280*720*10000000000/(w*h));}
-    q_frame_w=en_max(1,(w*scale+50000)/100000);
-    q_frame_h=en_max(1,(h*scale+50000)/100000);
-    q_frame_w=en_min(q_frame_w,64*q_frame_h);q_frame_h=en_min(q_frame_h,64*q_frame_w);
+    qv_fit(w,h);
     q_mx= -1;q_my= -1;return 1;
 }
 fn q_hud_open(w) {
@@ -98,30 +91,4 @@ fn q_text(font,s,x,y,rgb) {
     }
     if tex {gui_texture_close(tex);}
     return gui_text_draw(q_window,font,s,rgb,q_ui_x(x),q_ui_y(y));
-}
-
-fn qs_open() {
-    if gui__int("SDL_InitSubSystem",16,0,0,0,0,0)<0 {return 0;}
-    let spec=gui__zero(alloc(64),64);gui__put32(spec,22050);
-    store8(spec+4,16);store8(spec+5,128);store8(spec+6,2);store8(spec+9,2);
-    qs_device=gui__int("SDL_OpenAudioDevice",0,0,spec,0,0,0);
-    syscall(11,spec,64,0,0,0,0);
-    if qs_device<=0 {qs_device=0;return 0;}
-    qs_queue=gui__symbol("SDL_QueueAudio");qs_size=gui__symbol("SDL_GetQueuedAudioSize");
-    qs_prepare();
-    gui__call("SDL_PauseAudioDevice",qs_device,0,0,0,0,0);return 1;
-}
-fn qs_mix() {
-    if !qs_device {return 0;}
-    let n=1024-ffi_call_i32(qs_size,qs_device,0,0,0,0,0)/4;if n<180 {return 0;}
-    if !qs_samples(n) {return 0;}
-    return ffi_call_i32(qs_queue,qs_device,qs_chunk,n*4,0,0,0)==0;
-}
-fn qs_close() {
-    if qs_device {
-        gui__call("SDL_CloseAudioDevice",qs_device,0,0,0,0,0);qs_device=0;
-        syscall(11,qs_voices,288,0,0,0,0);syscall(11,qs_wave,288000,0,0,0,0);
-        syscall(11,qs_chunk,4096,0,0,0,0);
-    }
-    gui__call("SDL_QuitSubSystem",16,0,0,0,0,0);return 1;
 }

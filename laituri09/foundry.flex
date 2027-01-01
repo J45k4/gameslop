@@ -2,6 +2,7 @@
 // the central pour. The north side carries the blue enamel, the south ochre.
 import "engine";
 import "arena.flex";
+import "surfaces.flex";
 
 global qf_ok=0;
 global qf_shadow=0;
@@ -31,7 +32,13 @@ fn qf_piece(e,g,m,shape,x,y,z) {
     if !qf_shadow {engine_flags(e,n,ENGINE_NO_SHADOW);}
     return n;
 }
-fn qf_box(e,g,m,x,y,z,w,h,d) {return qf_piece(e,g,m,engine_box(e,w,h,d),x,y,z);}
+fn qf_box(e,g,m,x,y,z,w,h,d) {
+    let edge=en_min(w,en_min(h,d));
+    if g && edge>=110 && w<4600 && h<3500 && d<3500 {
+        return qf_piece(e,g,m,engine_rounded_box(e,w,h,d,en_min(edge/7,45),1),x,y,z);
+    }
+    return qf_piece(e,g,m,engine_box(e,w,h,d),x,y,z);
+}
 fn qf_tilt(e,n,angle) {return engine_rotation(e,n,0,0,angle);}
 fn qf_group(e,x,y,z,yaw) {
     let g=engine_group(e,0);
@@ -68,7 +75,7 @@ fn qf_sign(x,y) {
     }
     return 0;
 }
-// Mottled mill scale, expansion joints, chipped hazard paint, fluted sheet,
+// Chipped hazard paint, fluted sheet,
 // incandescent slag and an open steel grate. All surfaces share these maps.
 fn qf_texture(e,kind) {
     let data=engine_buffer(512*256*4);if !data {qf_ok=0;return 0;}
@@ -76,19 +83,11 @@ fn qf_texture(e,kind) {
     while i<512*256 {
         let x=i%512;let y=i/512;let v=qf_noise(x,y);let a=255;
         let d=(v-128)/7;let c=0xe7e6db;
-        if kind==0 {
-            d=d+(qf_field(x,y,32)-128)/7+(qf_field(x,y/4,8)-128)/7;
-            if qf_noise(x,y/62)<21 {d=d-17;}
-            if v<7 {d=d-59;}
-        }else if kind==1 {
-            c=0x89929a;d=d+(qf_field(x,y,32)-128)/6+(qf_field(x,y,8)-128)/10;
-            if v<20 {d=d-18;}
-            if y<3 || x%256<3 {d=d-72;}
-            else if x%256==3 || y==3 {d=d+22;}
-            if (x%256<14 || x%256>242) && (y<14 || y>242) {d=d-36;}
-        }else if kind==2 {
+        if kind==2 {
             c=0xfdb121;if (x+(256-y)/4)%128<64 {c=0x1e222b;}
-            if y<10 || y>245 || v<12 {c=0x433c37;}
+            let patch=qf_field(x,y,7)+qf_field(x,y,28)/2;
+            if y<10 || y>245 || patch+v/3>352 {c=0x433c37;}
+            d=d+(patch-190)/6-en_max(0,39-en_min(y,255-y));
         }else if kind==3 {
             c=0x475465;d=d/2+(qf_field(x,y,16)-128)/11;
             if x%32<6 {d=d-38;}else if x%32<12 {d=d+24;}
@@ -132,20 +131,20 @@ fn qf_texture(e,kind) {
     if !tex {qf_ok=0;}return tex;
 }
 fn qf_materials(e) {
-    let steel=qf_texture(e,0);
-    qf_iron=engine_pbr(e,0x4a5560,440,530,65,0,steel);
-    qf_coal=engine_pbr(e,0x1a232e,330,610,0,0,steel);
-    qf_steel=engine_pbr(e,0xabb7bb,525,490,80,0,steel);
-    qf_orange=engine_pbr(e,0xf16224,140,600,0,75,steel);
-    qf_blue=engine_pbr(e,0x0d788b,130,570,0,90,steel);
-    qf_milk=engine_pbr(e,0xf2eed9,55,725,0,72,steel);
-    qf_gold=engine_pbr(e,0xffb52b,150,580,0,83,steel);
+    if !qmat_init(e) {return 0;}
+    qf_iron=qmat_steel(e,0x59646c,420,657,65,0);
+    qf_coal=qmat_steel(e,0x293037,280,750,0,0);
+    qf_steel=qmat_steel(e,0xb7bdbe,620,530,80,0);
+    qf_orange=qmat_steel(e,0xd86027,135,710,52,15);
+    qf_blue=qmat_steel(e,0x257383,140,670,52,30);
+    qf_milk=qmat_steel(e,0xf2eed9,55,790,0,30);
+    qf_gold=qmat_steel(e,0xffbc47,130,670,0,54);
     qf_lamp=engine_pbr(e,0xc3eeff,0,440,0,2100,0);
     qf_hot=engine_pbr(e,0xff4606,0,570,0,2700,0);
     qf_whitehot=engine_pbr(e,0xffb543,0,570,0,3900,0);
     qf_hatch=engine_pbr(e,0xffffff,180,725,0,95,qf_texture(e,2));
     qf_ribs=engine_pbr(e,0xffffff,330,630,0,0,qf_texture(e,3));
-    qf_tiles=engine_pbr(e,0xffffff,195,719,105,0,qf_texture(e,1));
+    qf_tiles=qmat_floor(e,0xe7ebf3,790,2,2);
     qf_name=engine_pbr(e,0xffffff,95,680,0,370,qf_texture(e,4));
     qf_north=engine_pbr(e,0xffffff,95,680,0,395,qf_texture(e,7));
     qf_south=engine_pbr(e,0xffffff,95,680,0,395,qf_texture(e,8));
@@ -180,8 +179,8 @@ fn qf_channel(e,z) {
     return 1;
 }
 fn qf_apron(e) {
-    let slab=engine_plane(e,4000,2000,2,1);let i=0;
-    while i<168 {qf_piece(e,0,qf_tiles,slab,(i%8)*4000-14000,0,(i/8)*2000-20000);i=i+1;}
+    let slab=engine_plane(e,4000,4200,1,1);let i=0;
+    while i<80 {qf_piece(e,0,qf_tiles,slab,(i%8)*4000-14000,0,(i/8)*4200-18900);i=i+1;}
     qf_channel(e,5400);qf_channel(e,-8800);
     let side= -1;
     while side<=1 {
@@ -397,6 +396,20 @@ fn qf_press(e,x,z,turn,paint) {
         qf_face(e,g,qf_hatch,0,792,s*1028,3820,221,(1-s)*90000);
         qf_box(e,g,qf_coal,0,2540,s*1050,1240,598,26);
         qf_box(e,g,qf_lamp,0,2530,s*1065,740,83,10);
+        // Tooling rails, corner bolts and rollers on the press table.
+        qf_box(e,g,qf_iron,0,2090,s*1054,4250,56,35);
+        let side= -1;
+        while side<=1 {
+            let screw=engine_drum(e,35,0,38,5,6);
+            let u=side*2020;
+            engine_rotation(e,qf_piece(e,g,qf_steel,screw,u,2930,1064*s),90000,0,0);
+            engine_rotation(e,qf_piece(e,g,qf_steel,screw,u,2210,1064*s),90000,0,0);
+            qf_box(e,g,qf_coal,side*1520,2570,s*1056,482,320,18);
+            qf_box(e,g,qf_steel,side*1520,2570,s*1064,422,251,14);
+            qf_box(e,g,qf_iron,side*1520,2610,s*1073,302,52,10);
+            qf_box(e,g,qf_gold,side*1520,2520,s*1073,302,41,10);
+            side=side+2;
+        }
         qf_box(e,g,qf_steel,s*2110,1320,0,146,2240,1640);
         qf_box(e,g,qf_iron,s*2180,1400,0,40,950,1250);
         let k2= -2;
@@ -409,7 +422,9 @@ fn qf_press(e,x,z,turn,paint) {
         qf_box(e,g,qf_lamp,s*2210,2670,0,10,72,820);
         let k= -1;
         while k<=1 {
-            qf_piece(e,g,qf_steel,engine_drum(e,136,0,1100,10,10),k*1040,1460,s*925);
+            qf_piece(e,g,qf_steel,engine_drum(e,116,0,1100,10,16),k*1040,1460,s*925);
+            qf_piece(e,g,qf_iron,engine_drum(e,163,0,108,14,16),k*1040,1554,s*925);
+            qf_piece(e,g,qf_coal,engine_drum(e,150,0,49,6,16),k*1040,1124,s*925);
             qf_box(e,g,qf_iron,k*1040,1820,s*908,455,398,315);
             k=k+1;
         }
@@ -444,8 +459,8 @@ fn qf_stack(e,x,z,tall) {
 fn quay_foundry(e) {
     qf_ok=1;qf_shadow=0;
     if !qf_materials(e) {return 0;}
-    engine_background(e,0x243849);engine_sun(e,320,1000,245,565,839);
-    engine_sun_colour(e,0xe2edff);
+    engine_background(e,0x243849);engine_sun(e,410,980,240,480,905);
+    engine_sun_colour(e,0xe2edff);engine_sun_radius(e,41);
     engine_emitter(e,0,-10900,1360,5400,0xff3905,9400,1420,2130);
     engine_emitter(e,1,10900,1360,-8800,0xff3905,9400,1420,2130);
     engine_emitter(e,2,-350,3040,550,0xff5009,8600,930,1760);

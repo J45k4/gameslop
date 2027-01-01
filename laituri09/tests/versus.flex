@@ -54,6 +54,25 @@ fn vs_hit_pose() {
     h_assert(load64(qn_slot(0)+224)==1 && load64(p+80)==100,"host shot passes over crouched player");
     return 1;
 }
+fn vs_movement() {
+    vs_match(0);vs_place(0,0,3500);vs_place(1,0,-3500);
+    let a=qn_slot(0);let b=qn_slot(1);
+    store64(a+64,0);store64(b+64,180000);
+    store64(a+288,8|Q_HOP);store64(b+288,8|Q_WALK);
+    vs_advance(800);
+    h_assert(load64(a+192)==131 && load64(a+328)== -Q_RUN_SPEED,"host chains forward jumps");
+    h_assert(!load64(b+192) && load64(b+328)==2200,"walk speed belongs to one seat");
+    h_assert(qn_steps==1,"only the jump landing is audible during a silent walk");
+    store64(a+288,0);vs_advance(460);store64(a+296,1);vs_advance(16);
+    h_assert(load64(a+360) && !load64(b+360),"jump buffer belongs to one seat");
+    qn_spawn(0);qn_load(a);
+    h_assert(!q_jump && !q_jump_buffer && !q_vx && !q_vz && !q_rem_x && !q_rem_z,"no respawn momentum");
+    vs_match(0);vs_place(0,0,3500);vs_place(1,0,-3500);
+    store64(b+64,180000);vs_hold(1,8,400);
+    h_assert(qn_steps==2,"host marks a remote runner even with no sound device");
+    vs_hold(1,8|16,620);h_assert(qn_steps==2,"crouched movement stays silent");
+    return 1;
+}
 fn vs_deathmatch() {
     vs_match(0);h_assert(qn_capacity()==6,"deathmatch capacity");
     // Predict the same shot locally before the host processes it.
@@ -281,7 +300,7 @@ fn main() {
     h_assert(q_clear(qn_site_x(0),qn_site_z(0),2300) &&
              q_clear(qn_site_x(1),qn_site_z(1),2100) &&
              q_clear(qn_site_x(2),qn_site_z(2),2100),"all zones clear");
-    vs_deathmatch();vs_hit_pose();vs_sites();vs_rescue();vs_lobby();vs_full_room();vs_team_dm();
+    vs_movement();vs_deathmatch();vs_hit_pose();vs_sites();vs_rescue();vs_lobby();vs_full_room();vs_team_dm();
     engine_close(e);q_small_map=1;q_wall_count=0;
     e=engine_create(160,90,4096,ENGINE_SOFTWARE);
     h_assert(e && quay_aim_map(e),"duel hall setup");

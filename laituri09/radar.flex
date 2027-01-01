@@ -12,6 +12,8 @@ global qr_lamp=0;
 global qr_yellow=0;
 global qr_blue=0;
 global qr_orange=0;
+global qr_fan=0;
+global qr_guard_mat=0;
 
 fn qr_sky(e) {
     let data=engine_buffer(256*128*24);if !data {return 0;}
@@ -100,6 +102,36 @@ fn qr_fence(e,x,z,turn,count) {
     }
     return 1;
 }
+// Seven cambered vanes on a shared rotor. The outer edge trails the
+// root and flattens out toward the rim of the intake.
+fn qr_rotor(e) {
+    let count=7*6*6;let v=engine_buffer(count*32);if !v {return 0;}
+    let i=0;
+    while i<count {
+        let k=i%6;let row=i/6%6+(k==1 || k==2 || k==5);
+        let edge=k==1 || k==4 || k==5;
+        let r=75+52*row;let a=i/36*360000/7-row*row*970+edge*(36500-row*2100);
+        let c=fixed3_cos(a);let s=fixed3_sin(a);
+        let back=(edge*2-1)*(19-row*2);
+        i=engine_vertex(v,i,r*c/1000000,r*s/1000000,back,s/3500,-c/3500,958,row*1000/6,edge*1000);
+    }
+    let id=engine_mesh(e,v,count);engine_buffer_free(v,count*32);return id;
+}
+// Wire guard with a reinforced inner ring and eight radial spokes.
+fn qr_guard(e) {
+    let data=engine_buffer(512*512*4);if !data {return 0;}
+    let i=0;
+    while i<512*512 {
+        let x=render__abs(i%512-256);let y=render__abs(i/512-256);
+        let r=fixed3_root(x*x+y*y);let p=data+i*4;
+        let spoke=en_min(x,y)<3 || render__abs(x-y)<4;
+        qy_pixel(p,0x354351,46*(r%18==0));
+        if r>255 || (r%18>2 && !spoke && render__abs(r-65)>3 && r<250) {store8(p+3,0);}
+        i=i+1;
+    }
+    let tex=engine_texture(e,data,512,512);engine_buffer_free(data,512*512*4);
+    return engine_cutout(e,engine_pbr(e,0xffffff,350,525,0,0,tex),83);
+}
 fn qr_vent(e,x,z,tall,m) {
     let h=1210+1210*tall;quay_wall(x,z,1240,756,h);
     let g=qy_group(e,x,0,z,0);
@@ -112,16 +144,28 @@ fn qr_vent(e,x,z,tall,m) {
         let i=0;
         while i<=tall {
             let y=618+1150*i;
-            let grille=qy_node(e,g,engine_drum(e,493,415,56,17,28),qr_metal,-483,y,s*756);
+            let grille=qy_node(e,g,engine_drum(e,473,411,83,17,48),qr_metal,-483,y,s*783);
             engine_rotation(e,grille,90000,0,0);
-            let hub=qy_node(e,g,engine_drum(e,424,0,42,12,28),qr_dark,-483,y,s*760);
+            let back=qy_node(e,g,engine_drum(e,421,0,18,4,36),qr_dark,-483,y,s*755);
+            engine_rotation(e,back,90000,0,0);
+            let rotor=qy_node(e,g,qr_fan,qr_metal,-483,y,s*786);
+            engine_rotation(e,rotor,0,(1-s)*90000,i*22000);
+            let hub=qy_node(e,g,engine_drum(e,109,0,63,18,24),qr_metal,-483,y,s*787);
             engine_rotation(e,hub,90000,0,0);
+            let grid=qy_node(e,g,engine_plane(e,840,840,1,1),qr_guard_mat,-483,y,s*825);
+            engine_rotation(e,grid,90000,0,0);engine_flags(e,grid,ENGINE_NO_SHADOW);
             let k=0;
-            while k<6 {
-                let a=k*60000+i*20000;
-                let blade=qy_box(e,g,qr_metal,-483+fixed3_sin(a)/4550,y+fixed3_cos(a)/4550,s*788,106,329,22);
-                engine_rotation(e,blade,0,0,19500-a);
-                qy_box(e,g,qr_dark,592,y+290-k*118,s*750,768,67,30);k=k+1;
+            qy_box(e,g,qr_dark,592,y,749*s,789,696,18);
+            while k<9 {
+                let fin=qy_box(e,g,qr_metal,592,y+289-k*72,s*772,762,18,80);
+                engine_rotation(e,fin,s*28700,0,0);k=k+1;
+            }
+            k= -1;
+            while k<=1 {
+                let bolt=engine_drum(e,19,0,18,3,6);
+                engine_rotation(e,qy_node(e,g,bolt,qr_metal,-1024,y+420*k,s*753),90000,0,0);
+                engine_rotation(e,qy_node(e,g,bolt,qr_metal,1050,y+420*k,s*753),90000,0,0);
+                k=k+2;
             }
             qy_box(e,g,m,590,y-417,s*752,755,76,34);
             i=i+1;
@@ -132,19 +176,20 @@ fn qr_vent(e,x,z,tall,m) {
 }
 fn quay_radar(e) {
     qy_error=0;qy_exterior=1;
-    if !qr_sky(e) {return 0;}
-    qr_dark=engine_pbr(e,0x192338,310,520,0,0,0);
-    qr_metal=engine_pbr(e,0x647792,410,590,0,0,0);
+    if !qr_sky(e) || !qmat_init(e) {return 0;}
+    qr_fan=qr_rotor(e);qr_guard_mat=qr_guard(e);
+    qr_dark=qmat_steel(e,0x192338,310,520,0,0);
+    qr_metal=qmat_steel(e,0x647792,410,590,0,0);
     qr_glass=engine_pbr(e,0x253656,560,270,0,75,0);
-    qr_white=engine_pbr(e,0xd7e3ed,170,490,0,32,0);
+    qr_white=qmat_steel(e,0xb7c1c6,118,650,0,19);
     qr_beacon=engine_pbr(e,0xff2b22,0,410,0,4200,0);
     qr_lamp=engine_pbr(e,0x90eeff,0,450,0,2100,0);
     qr_yellow=engine_pbr(e,0xffc113,40,670,0,230,0);
-    qr_blue=engine_pbr(e,0x0096b8,90,600,0,150,0);
-    qr_orange=engine_pbr(e,0xe85216,90,600,0,145,0);
+    qr_blue=qmat_steel(e,0x257e90,90,660,0,66);
+    qr_orange=qmat_steel(e,0xbc5829,90,660,0,72);
     let i=0;while i<4 {qr_city(e,i*90000);i=i+1;}
     qr_dish(e,-5880,-16100,23000);qr_dish(e,5880,16100,203000);
-    let deck=engine_pbr(e,0x546479,120,810,0,0,qy_map(e,1,0xf2f1e9));
+    let deck=qmat_floor(e,0x9caec6,814,1,1);
     qy_exterior=0;
     qy_box(e,0,qr_dark,0,-162,0,18500,220,23500);
     i=0;while i<48 {
@@ -167,7 +212,7 @@ fn quay_radar(e) {
         qr_vent(e,s*5000,s*3050,1,m);qr_vent(e,-s*4200,s*1800,0,m);
         s=s+2;
     }
-    engine_emitter(e,0,-2500,2700,-7900,0xff6a43,8500,850,1320);
-    engine_emitter(e,1,2500,2700,7900,0x46c9ff,8500,850,1320);
+    engine_emitter(e,0,-2500,2700,-7900,0xff885c,8100,900,809);
+    engine_emitter(e,1,2500,2700,7900,0x75b9df,8100,900,809);
     return !qy_error;
 }

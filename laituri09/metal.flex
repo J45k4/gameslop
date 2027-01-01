@@ -25,12 +25,13 @@ fn qm_open(e) {
 fn qm_effects(e) {
     // The Metal bridge accepts shadow and colour commands, but not the
     // SDK's separate depth and post passes. Scale the shadow map on F4.
+    let light=qv_exposure(qv_get(QV_LIGHT));
     if qm_device {
-        engine_effects(e,ENGINE_SHADOW,1024+1024*q_quality,1000);
+        engine_effects(e,ENGINE_SHADOW,1024+1024*qv_get(QV_QUALITY),light);
         return engine_profile(e,ENGINE_FULL,16667);
     }
-    engine_effects(e,ENGINE_SHADOW|ENGINE_POST,512,1000);
-    if q_quality {return engine_profile(e,ENGINE_FULL,16667);}
+    engine_effects(e,ENGINE_SHADOW|ENGINE_POST,512,light);
+    if qv_get(QV_QUALITY) {return engine_profile(e,ENGINE_FULL,16667);}
     return engine_profile(e,ENGINE_FAST,16667);
 }
 fn qm_frame(e) {

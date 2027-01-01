@@ -17,7 +17,6 @@ global q_paper=0xfff8e9;
 global q_ink=0x0b161f;
 global q_teal=0x67ede2;
 global q_red=0xff6353;
-global q_quality=0;
 global q_quality_notice=0;
 
 // Fill the whole window with the camera. Fit the original 1280x720 HUD
@@ -28,8 +27,6 @@ global q_input_w=1280;
 global q_input_h=720;
 global q_hud_w=1280;
 global q_hud_h=720;
-global q_frame_w=1280;
-global q_frame_h=720;
 fn q_ui_x(x) {return ((q_screen_w-q_hud_w)*640+x*q_hud_w+640)/1280;}
 fn q_ui_y(y) {return ((q_screen_h-q_hud_h)*360+y*q_hud_h+360)/720;}
 fn q_pointer(x,y) {
@@ -57,6 +54,22 @@ fn q_numstr(n) {
     let i=15;store8(q_num+i,0);
     while 1 {i=i-1;store8(q_num+i,48+n%10);n=n/10;if !n {return q_num+i;}}
     return q_num;
+}
+fn q_meters(fps) {
+    if q_dead() || qn_tab {
+        q_rect_at(584,664,112,30,q_ink,185);
+        q_right(q_small,q_numstr(fps),637,670,q_teal);q_text(q_small,"FPS",646,670,q_paper);
+        return 1;
+    }
+    let speed=(q_dist(q_vx,q_vz)+50)/100;
+    let tint=q_teal;if speed>Q_RUN_SPEED/100 {tint=q_gold;}
+    let value=q_num+16;
+    store8(value,48+speed/10);store8(value+1,44);store8(value+2,48+speed%10);store8(value+3,0);
+    q_rect_at(533,664,214,30,q_ink,200);
+    q_right(q_small,value,583,670,tint);q_text(q_small,"m/s",592,670,q_paper);
+    q_rect_at(639,671,1,16,0x596566,230);
+    q_right(q_small,q_numstr(fps),690,670,q_teal);q_text(q_small,"FPS",699,670,q_paper);
+    return 1;
 }
 fn q_clockstr() {
     let seconds=100;if qn_phase==4 && !qn_game {seconds=300;}
@@ -171,12 +184,12 @@ fn q_solo_settings(draw) {
     }
     return 0;
 }
-fn q_quality_label() {if q_quality {return "F4 LAATU";}return "F4 NOPEUS";}
+fn q_quality_label() {if qv_get(QV_QUALITY) {return "F4 LAATU";}return "F4 NOPEUS";}
 fn q_solo_keys() {
     q_text(q_small,"WASD   LIIKU",70,591,q_paper);
     q_text(q_small,"HIIRI   AMMU / TÄHTÄÄ",243,591,q_paper);
     q_text(q_small,"R     LATAA",478,591,q_paper);
-    q_text(q_small,"VÄLI   HYPPÄÄ",70,617,q_paper);
+    q_text(q_small,"VÄLI  BUNNYHOP",70,617,q_paper);
     q_text(q_small,"CTRL    KYYKISTY",243,617,q_paper);
     if q_solo_mode==Q_TRAINING {q_text(q_small,"E   TYHJENNÄ",478,617,q_paper);}
     else if q_solo_objective() {q_text(q_small,"E     KÄYTÄ",478,617,q_paper);}
@@ -193,8 +206,10 @@ fn q_solo_keys() {
         else {q_text(q_small,"NUOLET  TILA / TASO",243,669,q_teal);}
         if q_solo_objective() {q_text(q_small,"T     JOUKKUE",478,669,q_teal);}
     }
+    if q_mode || !q_solo_objective() {q_text(q_small,"SHIFT KÄVELE",478,669,q_paper);}
     return 1;
 }
+fn q_secondary_width() {if q_browser {return 536;}return 262;}
 fn q_menu() {
     q_shade();
     let top=62;if !q_mode {top=25;}
@@ -244,8 +259,9 @@ fn q_menu() {
     }
     q_text(q_small,"ASE",70,396,0xc0cfd7);q_choice(204,0);q_choice(410,1);
     qnu_button(70,448,536,60,button,"ENTER  >",1);
-    if !q_mode {qnu_button(70,520,536,48,"MONINPELI","N  >",0);}
-    else {qnu_button(70,520,536,48,"PÄÄVALIKKO","BACKSPACE",0);}
+    if !q_mode {qnu_button(70,520,q_secondary_width(),48,"MONINPELI","N  >",0);}
+    else {qnu_button(70,520,q_secondary_width(),48,"PÄÄVALIKKO","BACKSPACE",0);}
+    qv_button(1);
     return q_solo_keys();
 }
 fn q_radar() {
@@ -369,6 +385,7 @@ fn q_range_hud() {
     return 1;
 }
 fn q_hud() {
+    if qv_visible {return qv_menu();}
     if qn_phase && (qn_phase!=4 || q_mode!=1) {return qnu_screen();}
     if q_mode==3 {q_menu();return q_feed_draw();}
     if q_mode!=1 {return q_menu();}
@@ -420,7 +437,7 @@ fn q_health() {
 }
 fn q_weapon_status(a) {
     if q_load {
-        q_rect_at(555,426,170,5,q_ink,200);q_rect_at(555,426,170*q_load/(2050-250*q_weapon),5,q_gold,255);
+        q_rect_at(555,426,170,5,q_ink,200);q_rect_at(555,426,170*q_load/q_reload_ms(q_weapon),5,q_gold,255);
         q_center(q_small,"LADATAAN",640,438,q_paper);
     }else if !load64(a) {
         let text="R   LATAA";if !load64(a+8) {text="VAIHDA ASE";}

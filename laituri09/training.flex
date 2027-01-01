@@ -95,12 +95,19 @@ fn q_range_sign(e,lane) {
     while i<256*64 {
         let x=i%256;let y=63-i/256;let c=0x172535;
         if x<8 || x>247 {c=0xffb837;}
-        if x>=20 && y>=8 {
-            let a=(x-20)/12;let b=(y-8)/8;if !lane {a=a+3;}
-            let digit=0xf8e11e;if lane==1 {digit=0x699996;}
-            let m=0;
-            if a>=11 && a<=15 && b<6 {m=a==11 || a==15 || (b<3 && render__abs(a-13)==2-b);}
-            if lane && qy_letter(0x262227,a,b) || qy_letter(digit,a-5,b) || m {c=0xffcf60;}
+        if y>=8 && y<56 {
+            let u=x-86;let v=y-8;if !lane {u=x-68;}
+            let one=lane && ((u>= -24 && u< -13) || (u>= -36 && u< -24 && v>= -u-24 && v< -u-13));
+            let digit=0;
+            if u>=0 && u<42 {
+                if lane==1 {digit=qy_id_digit(u*100/42,v*150/48,0);}
+                else {
+                    digit=v<9 || (v>=19 && v<28) || v>=39 || (v<25 && u<10) || (v>=25 && u>=32);
+                }
+            }
+            let t=render__abs(u-91);
+            let m=t<29 && (t>=18 || (v<34 && render__abs(19-t-v*2/3)<7));
+            if one || digit || m {c=0xffd583;}
         }
         qy_pixel(data+i*4,c,0);i=i+1;
     }
@@ -179,7 +186,7 @@ fn quay_range(e) {
     qa_box(e,0,qa_slate,0,3700,-10900,18000,680,200);
     qa_box(e,0,qa_gold,0,3370,-10790,18000,58,40);
     q_range_bench(e);
-    let floor=engine_pbr(e,0xffffff,30,870,0,0,qy_map(e,0,0x596573));
+    let floor=qmat_floor(e,0xa0b2bd,820,1,1);
     let tile=engine_box(e,2240,70,2490);
     i=0;
     while i<80 {

@@ -1,5 +1,6 @@
 // Both hosts use the same scene, input dispatch, simulation and overlay.
 import "engine";
+import "graphics.flex";
 import "network.flex";
 import "hud.flex";
 import "fields.flex";
@@ -9,7 +10,6 @@ import "camera.flex";
 
 global q_eye=0;
 global q_impact=0;
-global q_full=0;
 global q_exit=0;
 global q_browser=0;
 global q_web_room=0;
@@ -26,14 +26,12 @@ global q_focus_aim=0;
 global q_fps=0;
 global q_fps_since=0;
 global q_frames=0;
-global q_fps_on=1;
 global q_net_active=0;
 global q_blend_dt=16;
 
 fn q_effects(e) {
-    // Both profiles retain the full-resolution direct shadow map.
-    let flags=ENGINE_SHADOW;
-    if q_quality {
+    let flags=0;if qv_get(QV_SHADOW) {flags=ENGINE_SHADOW;}
+    if qv_get(QV_QUALITY) {
         flags=flags|ENGINE_POST;
         // The greenhouse fills the screen with overlapping foliage even
         // when facing an end wall with few visible instances.
@@ -91,7 +89,7 @@ fn q_remote(e,k) {
     }
     return quay_remote(e,k,qn_present(i),x,z,-load64(p+64),load64(p+72),load64(p+200),
         en_min(1000,load64(p+152)*4),load64(p+120)>0,death,load64(p+184),
-        jump*(670-jump)/205,load64(p+88),qn_color(i));
+        q_jump_height(jump),load64(p+88),qn_color(i));
 }
 fn q_draw_traces(e) {
     let eye=0;
@@ -138,10 +136,7 @@ fn q_view(e) {
 }
 fn q_overlay() {
     q_hud();
-    if q_fps_on && q_mode==1 && q_fps {
-        q_rect_at(584,664,112,30,q_ink,185);
-        q_right(q_small,q_numstr(q_fps),637,670,q_teal);q_text(q_small,"FPS",646,670,q_paper);
-    }
+    if q_mode==1 && q_fps && qv_get(QV_METERS) {q_meters(q_fps);}
     if q_quality_notice>0 && q_mode==1 {
         q_rect_at(548,622,184,30,q_ink,220);
         q_center(q_small,q_quality_label(),640,628,q_gold);
@@ -150,6 +145,7 @@ fn q_overlay() {
 }
 fn q_stop_controls() {
     q_trigger=0;q_tap=0;q_aiming=0;
+    q_move_keys=0;q_jump_buffer=0;
     q_left=0;q_right_key=0;q_front=0;q_back=0;q_low=0;q_use=0;q_fire=0;q_focus_aim=0;
     qn_actions=0;qn_pending=0;qn_held=0;return 1;
 }
@@ -180,6 +176,8 @@ fn q_key(key,down,repeat) {
         if key==4 {q_left=0;}if key==7 {q_right_key=0;}
         if key==26 {q_front=0;}if key==22 {q_back=0;}
         if key==224 || key==6 {q_low=0;}
+        if key==44 {q_move_keys=q_move_keys&(~Q_HOP);}
+        if key==225 || key==229 {q_move_keys=q_move_keys&(~Q_WALK);}
         if key==8 {q_use=0;}if key==43 {qn_tab=0;}
         return 0;
     }
@@ -188,10 +186,11 @@ fn q_key(key,down,repeat) {
         else if qn_phase==4 {q_start();}
         else if qn_phase {qn_leave();}
         else {q_exit=1;}
-    }else if key==68 {q_full=!q_full;gui_fullscreen(q_window,q_full);}
-    else if key==60 {q_fps_on=!q_fps_on;}
-    else if key==61 {q_quality=!q_quality;q_effects(q_live_scene);q_quality_notice=1400;}
-    else if key==16 {qs_muted=!qs_muted;}
+    }else if key==59 && (!qn_phase || qn_phase==4) {qv_open();}
+    else if key==68 {qv_toggle(QV_FULL);}
+    else if key==60 {qv_toggle(QV_METERS);}
+    else if key==61 {qv_toggle(QV_QUALITY);q_quality_notice=1400;}
+    else if key==16 {qs_toggle();}
     else if qn_phase && qn_phase!=4 {return 0;}
     else if q_duel && q_dead() {
         if q_mode==2 && (key==40 || key==44) {q_start();}
@@ -205,10 +204,14 @@ fn q_key(key,down,repeat) {
         if key==4 {q_left=1;}if key==7 {q_right_key=1;}
         if key==26 {q_front=1;}if key==22 {q_back=1;}
         if key==224 || key==6 {q_low=1;}
+        if key==225 || key==229 {q_move_keys=q_move_keys|Q_WALK;}
         if key==8 {if q_training() {q_range_clear();}else {q_use=1;}}
         if key==43 {qn_tab=1;}
         if key==21 {if q_duel {qn_actions=qn_actions|2;}else {q_reload();}}
-        if key==44 && !q_jump && !q_low {if q_duel {qn_actions=qn_actions|1;}else {q_jump=1;}}
+        if key==44 {
+            q_move_keys=q_move_keys|Q_HOP;
+            if q_duel {qn_actions=qn_actions|1;}else {q_press_jump(q_low);}
+        }
     }
     return 1;
 }
@@ -219,6 +222,7 @@ fn q_input(ev) {
     if kind==GUI_CLOSE {q_exit=1;}
     if kind==GUI_FOCUS && !gui_event_code(ev) && q_mode==1 {q_mode=2;q_release();}
     if kind==GUI_MOUSE_MOVE || kind==GUI_MOUSE_DOWN {q_pointer(gui_event_x(ev),gui_event_y(ev));}
+    if qv_visible {return qv_input(ev);}
     if (q_mode!=1 || qn_phase) && qn_ui_event(ev) {return 1;}
     if kind==GUI_KEY_DOWN || kind==GUI_KEY_UP {
         q_key(gui_event_code(ev),kind==GUI_KEY_DOWN,gui_event_repeat(ev));
@@ -253,13 +257,14 @@ fn q_online(now,dt) {
             q_release();q_mode=2;
             if gui_focused(q_window) {q_start();}
         }
-        qn_held=q_left+2*q_right_key+4*q_back+8*q_front+16*q_low+32*q_fire+64*q_focus_aim+128*q_use;
+        qn_held=q_left+2*q_right_key+4*q_back+8*q_front+16*q_low+32*q_fire+64*q_focus_aim+128*q_use+q_move_keys;
         if q_mode!=1 || q_dead() {q_stop_controls();}
         if !qn_offline || q_mode==1 {qn_local_step(now,dt);}
         else if !qn_ready {qn_local_step(now,0);}
     }else if qn_phase>=2 && !qn_host {qn_send_input(now);}
     if !qn_offline && qn_phase>=3 && qn_host {qn_broadcast(now);}
     if q_net_active && qn_phase!=4 {
+        qv_visible=0;
         q_release();q_net_active=0;q_mode=0;q_duel=0;qn_ready=0;
         q_ammo=q_solo_ammo;q_round();q_mode=0;
     }

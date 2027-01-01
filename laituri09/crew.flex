@@ -1,6 +1,7 @@
 // Laituri 09 dock patrol. Local -Z is forward, and the ground is Y=0.
 import "engine";
 import "pose.flex";
+import "crew-mesh.flex";
 
 global qc_rigs=0;
 global qc_pose=0;
@@ -16,20 +17,46 @@ global qc_coral=0;
 global qc_white=0;
 global qc_light=0;
 global qc_hot=0;
+global qc_canvas=0;
+global qc_webbing=0;
+global qc_lens=0;
 
-// Reuse the same bevelled meshes on both sides and on every patrol unit.
-fn qc_box(e,parent,mat,x,y,z,w,h,d,r) {
-    let key=w+(h<<12)+(d<<24)+(r<<36);
+// Reuse the same meshes on both sides and on every patrol unit.
+fn qc_part(e,parent,mat,x,y,z,w,h,d,r,style) {
+    let key=w+(h<<12)+(d<<24)+(r<<36)+(style<<48);
     let p=qc_parts;let end=p+16*qc_mesh_count;
     while p<end && load64(p)!=key {p=p+16;}
     if p==end {
         if qc_mesh_count>=128 {qc_error=1;return 0;}
-        store64(p,key);store64(p+8,engine_rounded_box(e,w,h,d,r,1));
+        let mesh=0;
+        if style {mesh=qc_profile(e,style,w,h,d);}
+        else {mesh=engine_rounded_box(e,w,h,d,r,1);}
+        if !mesh {qc_error=1;return 0;}
+        store64(p,key);store64(p+8,mesh);
         qc_mesh_count=qc_mesh_count+1;
     }
     let id=engine_add(e,parent,load64(p+8),mat);
     if !id || !engine_position(e,id,x,y,z) {qc_error=1;}
+    // Let the moving inner layer and armour cast the silhouette. The
+    // outer folds, fasteners and thin straps are smaller than a light cell.
+    if style || r || en_min(w,h)<65 || d<65 {engine_flags(e,id,ENGINE_NO_SHADOW);}
     return id;
+}
+fn qc_box(e,parent,mat,x,y,z,w,h,d,r) {return qc_part(e,parent,mat,x,y,z,w,h,d,r,0);}
+fn qc_form(e,parent,mat,x,y,z,w,h,d,style) {
+    if style==QC_SLEEVE {
+        // The entire sleeve rotates about the elbow, including its lining.
+        let sleeve=qc_part(e,parent,mat,x,y,z,w,h,d,0,style);
+        qc_box(e,sleeve,mat,0,0,0,w*45/100,h*56/100,d*45/100,0);
+        return sleeve;
+    }
+    if style==QC_SHELL {
+        qc_box(e,parent,qc_rubber,x,y-h/6,z,w/2,h/2,d/2,0);
+    }else if style==QC_JACKET || (style==QC_PAD && d>=320 && h>=100) ||
+             (style==QC_ROUND && w>=240) {
+        qc_box(e,parent,mat,x,y,z,w/2,h/2,d/2,0);
+    }
+    return qc_part(e,parent,mat,x,y,z,w,h,d,0,style);
 }
 fn qc_joint(e,parent,p) {
     let id=engine_group(e,parent);store64(p,id);
@@ -39,43 +66,47 @@ fn qc_joint(e,parent,p) {
 
 fn qc_leg(e,hip,p,s,paint) {
     let thigh=qc_joint(e,hip,p);
-    qc_box(e,thigh,qc_navy,0,-203,0,197,404,217,58);
-    qc_box(e,thigh,qc_plate,0,-205,-74,180,221,104,34);
-    qc_box(e,thigh,qc_rubber,0,-252,0,203,51,238,17);
-    qc_box(e,thigh,qc_navy,s*99,-212,3,68,176,154,25);
-    qc_box(e,thigh,qc_steel,s*134,-176,3,10,26,96,0);
+    qc_form(e,thigh,qc_canvas,0,-193,-4,207,430,232,QC_SLEEVE);
+    qc_form(e,thigh,qc_webbing,0,-256,0,197,46,223,QC_PAD);
+    qc_box(e,thigh,qc_canvas,s*92,-212,3,73,176,154,29);
+    qc_box(e,thigh,qc_webbing,s*122,-166,3,26,65,161,9);
+    qc_box(e,thigh,qc_rubber,s*137,-181,3,10,38,38,3);
     let shin=qc_joint(e,thigh,p+8);
-    qc_box(e,shin,qc_navy,0,-144,0,170,365,180,48);
-    qc_box(e,shin,qc_rubber,0,-20,-62,188,153,151,41);
-    qc_box(e,shin,qc_plate,0,-17,-117,166,135,74,27);
-    store64(paint,qc_box(e,shin,qc_coral,0,-6,-155,126,42,9,0));
-    qc_box(e,shin,qc_plate,0,-207,-59,148,192,109,24);
+    qc_form(e,shin,qc_canvas,0,-144,0,178,385,194,QC_SLEEVE);
+    qc_form(e,shin,qc_webbing,0,-20,-38,187,172,212,QC_PAD);
+    qc_form(e,shin,qc_plate,0,-17,-109,164,152,91,QC_PAD);
+    store64(paint,qc_box(e,shin,qc_coral,0,-6,-149,110,31,15,6));
+    qc_form(e,shin,qc_webbing,0,-234,0,168,53,183,QC_PAD);
     let foot=qc_joint(e,shin,p+16);
-    qc_box(e,foot,qc_rubber,0,15,2,190,157,211,38);
-    qc_box(e,foot,qc_navy,0,-33,-56,199,119,311,40);
-    qc_box(e,foot,qc_rubber,0,-92,-56,205,46,325,15);
-    qc_box(e,foot,qc_plate,0,-36,-192,173,60,55,18);
+    qc_form(e,foot,qc_webbing,0,15,2,175,186,211,QC_PAD);
+    qc_form(e,foot,qc_rubber,0,-29,-56,182,133,326,QC_PAD);
+    qc_form(e,foot,qc_rubber,0,-92,-56,188,46,333,QC_PAD);
+    qc_form(e,foot,qc_webbing,0,-37,-148,173,88,149,QC_ROUND);
+    let lace=0;while lace<3 {
+        qc_box(e,foot,qc_navy,0,53-lace*21,-91-lace*10,95,11,21,0);lace=lace+1;
+    }
     return 1;
 }
 
 fn qc_helmet(e,body,p,index,paint) {
     let head=qc_joint(e,body,p);
-    qc_box(e,head,qc_rubber,0,-33,0,282,260,286,72);
+    qc_form(e,head,qc_webbing,0,-33,0,279,285,306,QC_ROUND);
     // Keep a broad patch of team colour visible from every direction.
-    store64(paint,qc_box(e,head,qc_coral,0,81,4,345,183,352,76));
-    qc_box(e,head,qc_white,0,104,1,80,150,360,35);
-    qc_box(e,head,qc_navy,0,43,-92,355,56,238,22);
-    qc_box(e,head,qc_rubber,0,-9,-124,306,96,113,36);
-    store64(p+8,qc_box(e,head,qc_light,0,-8,-169,261,40,52,16));
-    qc_box(e,head,qc_hot,78,-7,-196,56,26,6,0);
-    qc_box(e,head,qc_plate,0,-102,-113,157,133,126,37);
+    store64(paint,qc_form(e,head,qc_coral,0,78,-2,333,197,363,QC_SHELL));
+    qc_form(e,head,qc_rubber,0,27,-19,345,42,387,QC_PAD);
+    qc_box(e,head,qc_plate,0,84,-164,68,81,48,13);
+    qc_box(e,head,qc_white,0,92,-188,44,21,6,2);
+    qc_form(e,head,qc_rubber,0,-11,-51,302,119,281,QC_PAD);
+    store64(p+8,qc_form(e,head,qc_lens,0,-9,-76,292,87,244,QC_PAD));
+    qc_form(e,head,qc_navy,0,-101,-95,174,144,167,QC_ROUND);
     let i=0;
-    while i<3 {qc_box(e,head,qc_rubber,0,-73-i*28,-179,98-i*14,14,9,0);i=i+1;}
+    while i<3 {qc_box(e,head,qc_rubber,0,-82-i*19,-175,82-i*9,8,7,2);i=i+1;}
     let s= -1;
     while s<=1 {
-        qc_box(e,head,qc_navy,s*157,-11,11,69,173,136,30);
-        store64(paint+12+s*4,qc_box(e,head,qc_coral,s*188,-2,11,22,125,94,10));
-        qc_box(e,head,qc_steel,s*102,-105,-114,55,82,74,22);
+        qc_form(e,head,qc_navy,s*149,-11,11,75,159,136,QC_ROUND);
+        store64(paint+12+s*4,qc_form(e,head,qc_coral,s*180,-2,11,27,105,95,QC_ROUND));
+        let filter=qc_form(e,head,qc_plate,s*87,-106,-123,65,56,19,QC_BARREL);
+        engine_rotation(e,filter,108000,-s*39000,0);
         s=s+2;
     }
     let side=1-2*(index%2);
@@ -85,27 +116,31 @@ fn qc_helmet(e,body,p,index,paint) {
 }
 
 fn qc_vest(e,hip,body,p,paint) {
-    qc_box(e,hip,qc_navy,0,9,0,408,226,250,59);
-    qc_box(e,body,qc_navy,0,331,0,437,531,287,82);
-    qc_box(e,body,qc_rubber,0,579,0,278,178,236,48);
+    qc_form(e,hip,qc_canvas,0,9,0,419,247,261,QC_PAD);
+    qc_form(e,body,qc_canvas,0,331,0,467,573,310,QC_JACKET);
+    qc_form(e,body,qc_webbing,0,581,0,267,189,257,QC_PAD);
     store64(paint,qc_box(e,body,qc_armour,0,424,-105,417,295,156,56));
     store64(paint+16,qc_box(e,body,qc_coral,0,499,-180,334,96,25,11));
     qc_box(e,body,qc_white,0,497,-196,137,19,10,0);
-    qc_box(e,body,qc_navy,0,385,146,364,378,164,50);
+    qc_box(e,body,qc_canvas,0,385,146,364,378,164,61);
     store64(paint+8,qc_box(e,body,qc_armour,0,411,217,278,256,61,24));
     store64(paint+24,qc_box(e,body,qc_coral,0,458,252,238,62,18,6));
-    qc_box(e,body,qc_white,0,385,251,148,34,12,0);
-    qc_box(e,hip,qc_rubber,0,87,0,465,99,321,25);
-    qc_box(e,hip,qc_steel,0,88,-161,111,84,31,9);
+    qc_box(e,body,qc_white,0,388,251,148,26,12,0);
+    qc_box(e,body,qc_webbing,0,325,246,236,36,19,6);
+    qc_form(e,hip,qc_webbing,0,87,0,465,108,321,QC_PAD);
+    qc_box(e,hip,qc_steel,0,88,-161,111,71,31,9);
+    qc_box(e,hip,qc_rubber,0,88,-179,69,41,11,4);
     let s= -1;
     while s<=1 {
-        qc_box(e,body,qc_rubber,s*160,414,-164,51,329,72,17);
-        qc_box(e,body,qc_navy,s*84,260,-154,147,178,111,22);
+        engine_rotation(e,qc_box(e,body,qc_webbing,s*150,407,-164,51,357,72,17),0,0,s*8000);
+        qc_box(e,body,qc_webbing,s*125,416,239,29,277,28,8);
+        qc_box(e,body,qc_plate,s*125,352,251,42,42,19,5);
+        qc_box(e,body,qc_canvas,s*84,260,-154,147,178,111,22);
         qc_box(e,body,qc_plate,s*84,303,-199,152,79,51,15);
         qc_box(e,body,qc_steel,s*84,277,-225,36,29,8,0);
-        qc_box(e,hip,qc_navy,s*223,56,11,104,172,211,19);
-        store64(paint+36+s*4,qc_box(e,body,qc_coral,s*277,484,-36,189,195,264,66));
-        qc_box(e,body,qc_white,s*277,473,-37,193,46,270,16);
+        qc_box(e,hip,qc_webbing,s*212,56,11,104,172,211,29);
+        store64(paint+36+s*4,qc_form(e,body,qc_coral,s*261,476,-36,205,202,264,QC_ROUND));
+        qc_form(e,body,qc_white,s*261,473,-37,216,42,278,QC_PAD);
         s=s+2;
     }
     store64(p,qc_box(e,body,qc_coral,0,424,-188,126,42,18,5));
@@ -115,11 +150,11 @@ fn qc_vest(e,hip,body,p,paint) {
 // The forearms, hands and muzzle flash move together when the weapon kicks.
 fn qc_carbine(e,body,p) {
     let shoulders=qc_joint(e,body,p+16);
-    engine_rotation(e,qc_box(e,shoulders,qc_navy,-267,362,-164,161,398,187,45),44000,0,-6000);
-    engine_rotation(e,qc_box(e,shoulders,qc_navy,293,359,-83,162,352,178,44),24000,0,6000);
+    engine_rotation(e,qc_form(e,shoulders,qc_canvas,-267,362,-164,177,432,192,QC_SLEEVE),44000,0,-6000);
+    engine_rotation(e,qc_form(e,shoulders,qc_canvas,293,359,-83,177,375,183,QC_SLEEVE),24000,0,6000);
     let gun=qc_joint(e,shoulders,p);
-    engine_rotation(e,qc_box(e,gun,qc_plate,-231,-169,-210,146,151,482,37),21000,-44000,0);
-    engine_rotation(e,qc_box(e,gun,qc_plate,89,-201,13,145,163,321,38),37000,35000,0);
+    engine_rotation(e,qc_form(e,gun,qc_canvas,-231,-169,-210,151,503,165,QC_SLEEVE),111000,-44000,0);
+    engine_rotation(e,qc_form(e,gun,qc_canvas,89,-201,13,155,350,165,QC_SLEEVE),127000,35000,0);
     store64(p+24,qc_box(e,gun,qc_rubber,0,-7,11,85,129,223,19));
     qc_box(e,gun,qc_steel,0,0,-189,92,116,319,16);
     let optic=qc_joint(e,gun,p+48);
@@ -138,11 +173,11 @@ fn qc_carbine(e,body,p) {
     let i=0;
     while i<3 {qc_box(e,gun,qc_steel,0,16,-362-i*37,101,28,15,0);i=i+1;}
     qc_box(e,gun,qc_coral,0,0,-488,103,105,30,9);
-    qc_box(e,gun,qc_steel,0,0,-572,51,52,175,12);
-    qc_box(e,gun,qc_rubber,0,0,-677,78,78,95,24);
-    qc_box(e,gun,qc_navy,0,0,-724,43,43,8,0);
-    qc_box(e,gun,qc_rubber,19,-102,-77,137,139,145,39);
-    qc_box(e,gun,qc_rubber,-35,-81,-388,149,127,148,41);
+    engine_rotation(e,qc_form(e,gun,qc_plate,0,0,-572,47,175,0,QC_BARREL),90000,0,0);
+    engine_rotation(e,qc_form(e,gun,qc_rubber,0,0,-677,68,95,17,QC_BARREL),90000,0,0);
+    engine_rotation(e,qc_form(e,gun,qc_navy,0,0,-724,51,12,17,QC_BARREL),90000,0,0);
+    qc_form(e,gun,qc_webbing,19,-102,-77,137,139,145,QC_PAD);
+    qc_form(e,gun,qc_webbing,-35,-81,-388,149,127,148,QC_PAD);
     let flash=qc_joint(e,gun,p+8);
     if !engine_position(e,flash,0,0,-774) {return 0;}
     qc_box(e,flash,qc_hot,0,0,-52,94,99,291,39);
@@ -172,13 +207,18 @@ fn quay_crew(e) {
     qc_parts=engine_buffer(128*16);
     if !qc_parts {return 0;}
     qc_error=0;qc_mesh_count=0;
-    qc_rubber=engine_pbr(e,0x141b27,50,830,0,0,0);
-    qc_navy=engine_pbr(e,0x304360,110,740,0,0,0);
-    qc_plate=engine_pbr(e,0x526980,300,480,100,0,0);
+    let weave=qc_weave(e);let lens=qc_goggles(e);
+    if !weave || !lens {qc_error=1;}
+    qc_canvas=engine_pbr(e,0x788786,0,894,0,77,weave);
+    qc_webbing=engine_pbr(e,0x333d43,0,870,0,45,weave);
+    qc_lens=engine_pbr(e,0xff6420,610,174,580,435,lens);
+    qc_rubber=engine_pbr(e,0x1d2123,35,830,0,0,0);
+    qc_navy=engine_pbr(e,0x35424d,110,740,0,0,0);
+    qc_plate=engine_pbr(e,0x4c5d64,300,480,100,0,0);
     qc_steel=engine_pbr(e,0x8396a6,530,360,120,0,0);
     // Fluorescent paint and reflective tape stay legible in the shade.
-    qc_armour=engine_pbr(e,0xb63c23,220,470,140,165,0);
-    qc_coral=engine_pbr(e,0xff532a,90,480,180,390,0);
+    qc_armour=engine_pbr(e,0xd94728,120,680,80,170,weave);
+    qc_coral=engine_pbr(e,0xfe5831,76,595,65,344,qc_finish(e));
     qc_white=engine_pbr(e,0xffedc7,50,510,0,250,0);
     qc_light=engine_pbr(e,0xff4811,0,390,0,1800,0);
     qc_hot=engine_pbr(e,0xffda73,0,390,0,2900,0);
@@ -231,7 +271,7 @@ fn quay_remote(e,index,active,x,z,yaw,pitch,walk,hit,fire,death,crouch,jump,weap
     qc_outfit(e,p,color,weapon);
     qp_pose(qc_pose,pitch,walk,hit,fire,death,crouch,jump);
     if !qc_apply(e,p) {return 0;}
-    let visor=qc_light;let trim=qc_coral;
+    let visor=qc_lens;let trim=qc_coral;
     if hit>300 {visor=qc_hot;trim=qc_hot;color= -1;}
     engine_tint(e,load64(p+80),color);engine_tint(e,load64(p+88),color);
     engine_set_material(e,load64(p+80),visor);

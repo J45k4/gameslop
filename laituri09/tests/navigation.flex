@@ -14,7 +14,7 @@ fn qn_saved(i) {return 0;}
 fn nav_trip(i,x,z,gx,gz,interval) {
     h_assert(q_clear(x,z,350) && q_clear(gx,gz,260),"walkable endpoints");
     let reach=400;if !q_clear(gx,gz,350) {reach=700;}
-    q_px=x;q_pz=z;
+    q_reset_motion();q_px=x;q_pz=z;
     let elapsed=0;
     while elapsed<20000 && q_dist(q_px-gx,q_pz-gz)>reach {
         let cell=qb_waypoint(i,q_px,q_pz,gx,gz);
@@ -28,7 +28,7 @@ fn nav_trip(i,x,z,gx,gz,interval) {
         let left=interval;
         while left {
             let dt=en_min(16,left);
-            q_walk(dt,0,1,0);elapsed=elapsed+dt;left=left-dt;
+            q_walk(dt,0,1,0,0);elapsed=elapsed+dt;left=left-dt;
             h_assert(q_clear(q_px,q_pz,350),"bot outside cover");
         }
     }

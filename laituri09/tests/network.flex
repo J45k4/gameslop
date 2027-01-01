@@ -22,12 +22,13 @@ fn nt_rejected(port,code,message) {
     return 0;
 }
 fn nt_ready() {
-    // Each player sends different view angles and a held input. The
-    // authoritative simulation raises sights and broadcasts both seats.
+    // Both players raise sights. Only the first hops forward, the other
+    // walks. Check that the host and both peers see signed motion.
     let i=1;
     while i<=2 {
         let p=qn_slot(i);
         if load64(p+64)!=i*3500 || load64(p+72)!= -1200 || load64(p+96)!=1000 {return 0;}
+        if load64(p+328)>=0 || (i==1)!=(load64(p+192)>0) {return 0;}
         i=i+1;
     }
     return 1;
@@ -62,7 +63,8 @@ fn nt_server(duel) {
             qn_local_step(now,16);
             // Both clients acknowledge the replicated state by crouching.
             if load64(qn_slot(1)+184)>0 && load64(qn_slot(2)+184)>0 {
-                h_assert(nt_ready() && qn_phase==4,"client inputs arrived independently");return 1;
+                h_assert(nt_ready() && qn_phase==4 && (load64(qn_slot(1)+288)&Q_HOP) &&
+                         (load64(qn_slot(2)+288)&Q_WALK),"client inputs arrived independently");return 1;
             }
         }
         qn_broadcast(now);nt_wait();
@@ -87,9 +89,10 @@ fn nt_peer(port,seat,duel) {
         }
         if qn_phase==4 {
             h_assert(!duel && qn_count()==3 && qn_generation>0,"live three-player snapshot");
-            q_yaw=3500*seat;q_pitch= -1200;qn_held=64;
+            q_yaw=3500*seat;q_pitch= -1200;qn_held=64|8;
+            if seat==1 {qn_held=qn_held|Q_HOP;}else {qn_held=qn_held|Q_WALK;}
             if nt_ready() {received=1;}
-            if received {qn_held=64|16;}
+            if received {qn_held=qn_held|16;}
             q_duel=1;qn_local_step(now,16);
             h_assert(qn_ready && qn_frame_id==qn_generation,"local prediction initialized");
         }else {qn_send_input(now);}
@@ -253,7 +256,7 @@ fn nt_custom_host(game) {
                 h_assert(qt_shot(1,100,1520,1000,0,0,-1000000,1500) &&
                          qt_shot(2,200,1520,1000,0,0,-1000000,1500) &&
                          qt_shot(3,-1200,1820,1000,360000,-480000,-800000,3000),"queue three tracers");
-                qt_tick(7);
+                qt_tick(7);qn_steps=9;
                 qn_kill(3,0,0,0);q_feed_tick(125);qn_kill(1,3,1,1);
                 qn_sent=0;
             }
@@ -271,6 +274,7 @@ fn nt_custom_host(game) {
     return 0;
 }
 fn nt_traces(seat,seen) {
+    h_assert(qn_steps==9,"host and bot footfalls crossed the network");
     let bot=qt_record(3);let local=qt_record(seat);
     h_assert(!load64(local) && !load64(local+8),"local shot echo suppressed");
     h_assert(load64(bot)==70003 && load64(qt_record(3-seat))==70003-seat,"remote shot serials");
@@ -327,9 +331,33 @@ fn nt_custom_peer(port,game,first) {
     }
     return 0;
 }
+fn nt_footsteps() {
+    h_assert(q_alloc() && qs_prepare(),"footstep mixer");
+    q_ammo=alloc(32);h_assert(q_ammo>0 && qn_clear(),"footstep match");
+    qn_host=1;qn_phase=3;qn_game=1;
+    qn_add(0,"host");qn_add(1,"ear");qn_add(2,"red");qn_add(3,"ally");
+    h_assert(qn_begin(),"start footstep round");qn_countdown=0;q_duel=1;
+    let enemy=qn_slot(0);
+    en_vec(enemy+40,4000,1620,0);en_vec(qn_slot(1)+40,0,1620,0);
+    en_vec(qn_slot(3)+40,-3000,1620,0);
+    qn_steps=1;let packet=h_take(QNT_FRAME);qn_snapshot(packet);gui__put32(packet+8,1);
+    qn_host=0;qn_steps=0;
+    h_assert(qn_snapshot_read(packet) && qn_steps==1,"step bit in initial snapshot");
+    qn_local_step(1,0);h_assert(!sa_active(qs_feet),"no replay on join");
+    store8(packet+91,11);
+    h_assert(qn_snapshot_read(packet) && qn_listen_steps(0,0,0) && !sa_active(qs_feet),"exclude self and ally");
+    store8(packet+91,10);
+    h_assert(qn_snapshot_read(packet) && qn_listen_steps(0,0,0) && sa_active(qs_feet)==1,"one enemy step");
+    sa_reset(qs_feet);
+    h_assert(qn_snapshot_read(packet) && qn_listen_steps(0,0,0) && !sa_active(qs_feet),"no repeated step");
+    store64(enemy+192,568);qn_listen_steps(0,0,0);
+    store64(enemy+192,0);qn_steps=qn_steps^1;qn_listen_steps(0,0,0);
+    h_assert(sa_active(qs_feet)==1 && load64(sa_slot(qs_feet,0)+SA_CLIP)==qs_clip(QS_LAND),"enemy landing");
+    return 1;
+}
 fn main(argc,argv) {
     h_environment(argc,argv);
-    if argc==1 {return nt_suite();}
+    if argc==1 {nt_footsteps();return nt_suite();}
     h_assert(argc>=2 && q_alloc() && qn_init(),"network test setup");
     qnet_loopback=1;q_ammo=alloc(32);h_assert(q_ammo>0,"ammunition");
     let role=load64(argv+8);let port=0;let ok=0;

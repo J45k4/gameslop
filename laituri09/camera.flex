@@ -97,5 +97,5 @@ fn q_camera_view(e,eye,dt) {
     if !visible {return 1;}
     engine_position(e,eye,q_view_x,q_view_y,q_view_z);
     engine_rotation(e,eye,q_view_pitch,-q_view_yaw,0);
-    return quay_weapon_pose(e,gun,kick,reload*1000/(2050-250*gun),bob,aim,flash>0);
+    return quay_weapon_pose(e,gun,kick,reload*1000/q_reload_ms(gun),bob,aim,flash>0);
 }

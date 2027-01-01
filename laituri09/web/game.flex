@@ -9,7 +9,7 @@ import "touch.flex";
 global qw_carry=0;
 
 fn qw_open(field) {
-    q_browser=1;q_fps_on=0;
+    q_browser=1;qv_defaults();qv_put(QV_METERS,0);
     q_live_field=field;if field<0 || field>Q_RANGE {q_live_field=0;}
     if q_training() {q_solo_mode=Q_TRAINING;}
     else if q_live_field>=3 {q_aim_choice=q_live_field;q_solo_mode=3;}
@@ -20,7 +20,7 @@ fn qw_open(field) {
     if qw_ev<=0 || q_num<=0 {return 0;}
     q_small=1;q_label=2;q_copy=3;q_value=4;q_big=5;q_display=6;
     q_hud_layout();
-    qs_device=1;qs_prepare();
+    qs_device=qs_prepare_rate(22050);
     return e;
 }
 
@@ -44,17 +44,9 @@ fn qw_event(kind,key,x,y,dx,dy,button) {
     if !qw_live() {qw_release_touches();}
     return qw_live();
 }
-fn qw_audio(n) {
-    // Keep silent menus and stretches between effects off the audio queue.
-    let v=qs_voices;
-    while v<qs_voices+288 {
-        if load64(v+8) {return qs_samples(n);}
-        v=v+24;
-    }
-    return 0;
-}
+fn qw_audio(n) {return qs_samples(n);}
 fn qw_muted() {return qs_muted;}
-fn qw_fullscreen(active) {q_full=active;return 1;}
+fn qw_fullscreen(active) {return qv_put(QV_FULL,active);}
 fn qw_advance(now) {
     let previous=qn_phase;
     if !qw_now {qw_now=now;q_fps_since=now;}

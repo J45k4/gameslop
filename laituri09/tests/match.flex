@@ -170,6 +170,159 @@ fn test_incoming_trace(e) {
     h_assert(load64(tip+16)< -600 && load64(tip+16)> -4000,"luminous tip stays away from camera");
     return 1;
 }
+fn test_strafe_jump(frame,side) {
+    q_reset_motion();q_px=0;q_pz=0;q_yaw=0;
+    q_walk(240,0,1,0,0);
+    let ms=0;let first=0;
+    while ms<2*Q_JUMP_MS {
+        let step=en_min(frame,Q_JUMP_MS-ms%Q_JUMP_MS);
+        q_yaw=side*ms*120;
+        q_walk(step,side,0,0,Q_HOP);ms=ms+step;
+        h_assert(q_jump && !q_bob && q_dist(q_vx,q_vz)<=Q_AIR_LIMIT,"unbroken bounded hops without foot bob");
+        if ms==Q_JUMP_MS {first=q_dist(q_vx,q_vz);}
+    }
+    h_assert(q_px*side>5000 && first>6000 && q_dist(q_vx,q_vz)>first,"steering builds speed across hops");
+    return first;
+}
+fn test_movement() {
+    q_wall_count=0;q_grid_init();q_round();gui__zero(q_foes,480);
+    q_walk(16,0,1,0,0);
+    h_assert(q_vz<0 && q_vz> -Q_RUN_SPEED,"accelerate from rest");
+    q_walk(200,0,1,0,0);h_assert(q_vz== -Q_RUN_SPEED,"run speed");
+    q_walk(60,0,0,0,0);h_assert(q_vz< -2500 && q_move,"release coasts");
+    q_walk(240,0,0,0,0);h_assert(!q_vz && !q_move,"friction stops drift");
+    q_walk(200,0,1,0,0);q_walk(60,0,-1,0,0);
+    h_assert(render__abs(q_vz)<300 && !q_move,"counter-strafe stops earlier");
+    q_walk(300,1,1,0,0);
+    h_assert(render__abs(q_dist(q_vx,q_vz)-Q_RUN_SPEED)<5,"diagonal run speed");
+    q_walk(320,0,1,0,Q_WALK);h_assert(q_dist(q_vx,q_vz)==2200,"walk caps total speed");
+    q_reset_motion();
+    q_walk(200,0,1,0,0);q_press_jump(0);q_walk(200,0,0,0,0);
+    q_yaw=90000;q_press_jump(0);q_walk(470,0,0,0,0);
+    h_assert(!q_jump && !q_vx && q_vz== -Q_RUN_SPEED,"free look preserves momentum and early tap expires");
+    q_press_jump(0);q_walk(600,0,0,0,0);q_press_jump(0);q_walk(100,0,0,0,0);
+    h_assert(q_jump==31 && !q_jump_buffer && q_vz== -Q_RUN_SPEED,"late tap queues one jump before friction");
+    q_walk(640,0,0,0,0);h_assert(!q_jump,"no automatic third jump after releasing space");
+    q_walk(120,0,0,1,Q_HOP);h_assert(!q_jump,"crouch suppresses takeoff");
+    let slow=test_strafe_jump(16,1);let fast=test_strafe_jump(5,-1);
+    h_assert(render__abs(slow-fast)<200,"similar air control at different frame rates");
+    q_reset_motion();q_px=0;q_pz=0;q_yaw=0;
+    quay_wall(1200,0,100,5000,2000);
+    q_walk(240,1,1,0,Q_HOP);q_walk(210,0,0,0,0);
+    h_assert(q_px<=750 && q_px>700 && q_pz< -900 && !q_vx && q_vz<0,"wall clips only the blocked axis");
+    q_wall_count=0;q_round();
+    h_assert(!q_vx && !q_vz && !q_jump && !q_jump_buffer,"new round clears movement");
+    return 1;
+}
+// Exercise the live mixer without opening an SDL device.
+fn shot_level(dx,yaw) {
+    qs_prepare();
+    h_assert(qs_remote(1,dx,0,yaw),"remote shot");
+    sa_mix(qs_mixer,qs_chunk,QS_FRAMES);
+    let l=0;let r=0;let i=0;
+    while i<QS_FRAMES {
+        l=l+render__abs(sa_s16(qs_chunk+i*4));
+        r=r+render__abs(sa_s16(qs_chunk+i*4+2));i=i+1;
+    }
+    if yaw {h_assert(l>r*2,"turning around mirrors the shot");}
+    else {h_assert(r>l*2,"shot from the right");}
+    return l+r;
+}
+fn test_reload_audio(weapon) {
+    q_weapon=weapon;q_round();store64(q_mag(),3);qs_prepare();
+    h_assert(q_reload(),"reload starts");
+    let ms=0;let previous=0;let cues=0;
+    while q_load {
+        if qs_hand_voice!=previous {
+            let v=sa_voice(qs_mixer,qs_hand_voice);let kind=QS_SLEEVE;
+            if cues==1 {kind=QS_MAG_OUT+3*weapon;}
+            if cues==2 {kind=QS_POUCH;}
+            if cues==3 {kind=QS_MAG_IN+3*weapon;}
+            if cues==4 {kind=QS_ACTION+3*weapon;}
+            h_assert(v && load64(v+SA_CLIP)==qs_clip(kind),"reload cue order and weapon");
+            previous=qs_hand_voice;cues=cues+1;
+        }
+        let dt=7+ms%10;
+        q_player_tick(dt,0,0,0,0);sa_mix(qs_mixer,qs_chunk,dt*48);ms=ms+dt;
+        h_assert(ms<2100,"reload terminates");
+    }
+    h_assert(cues==5 && load64(q_mag())==30,"each reload cue once at variable frame times");
+    store64(q_mag(),0);q_reload();q_player_tick(530,0,0,0,0);
+    q_select(1-weapon);let swap=qs_hand_voice;
+    q_player_tick(1800,0,0,0,0);
+    h_assert(!q_load && qs_hand_voice==swap && !load64(q_ammo+16*weapon),"swap cancels future reload cues");
+    return 1;
+}
+fn test_step_audio() {
+    q_round();gui__zero(q_foes,480);qs_prepare();q_px=0;q_pz=0;q_yaw=0;
+    q_walk(800,0,1,0,Q_WALK);q_walk(750,0,1,1,0);
+    h_assert(!sa_active(qs_mixer),"silent walk and crouch");
+    q_reset_motion();q_walk(380,0,1,0,0);q_walk(290,0,1,0,0);
+    h_assert(sa_active(qs_mixer)==2 && load64(sa_slot(qs_mixer,0)+SA_CLIP)==qs_clip(QS_STEP+1) &&
+             load64(sa_slot(qs_mixer,1)+SA_CLIP)==qs_clip(QS_STEP),"alternate footfalls");
+    qs_prepare();q_walk(Q_JUMP_MS-1,0,0,0,Q_HOP);
+    h_assert(!sa_active(qs_mixer),"no footsteps in midair");
+    q_walk(1,0,0,0,Q_HOP);
+    h_assert(sa_active(qs_mixer)==1 && load64(sa_slot(qs_mixer,0)+SA_CLIP)==qs_clip(QS_LAND),
+             "one landing cue even when chaining jumps");
+    return 1;
+}
+fn step_energy(channel) {
+    let power=0;let j=0;
+    while j<QS_FRAMES {
+        let s=sa_s16(qs_chunk+4*j+2*channel);
+        power=power+s*s;j=j+1;
+    }
+    return power;
+}
+fn enemy_energy(x,z) {
+    qs_prepare();qs_listen(0,0,0);qs_enemy_step(x,z,0,0);
+    qs_render(QS_FRAMES);return step_energy(0)+step_energy(1);
+}
+fn test_enemy_steps() {
+    q_wall_count=0;let seed=q_seed;
+    let near=enemy_energy(3800,0);
+    h_assert(near && step_energy(1)>9*step_energy(0),"right boot source favours right ear");
+    qs_listen(0,0,180000);qs_render(QS_FRAMES);
+    h_assert(step_energy(0)>4*step_energy(1),"turn during an active step");
+    h_assert(enemy_energy(0,-3800)>enemy_energy(0,3800),"rear scuff is softer");
+    h_assert(enemy_energy(14000,0)<near/3 && !enemy_energy(25000,0),"footstep range");
+    quay_wall(2000,0,100,800,2300);
+    let muffled=enemy_energy(3800,0);
+    h_assert(muffled>0 && muffled<near*2/3 && q_seed==seed,"cover muffles without changing gameplay RNG");
+    q_wall_count=0;q_grid_init();q_round();gui__zero(q_foes,480);
+    q_px=0;q_pz=0;q_yaw=0;q_spawn(0,-4000,0);store64(q_foes+32,179999);
+    qs_prepare();q_tick(8,0,0,0);
+    h_assert(sa_active(qs_feet)==1,"moving guard makes one footfall");
+    qs_render(QS_FRAMES);h_assert(step_energy(0)>9*step_energy(1),"guard is to the left");
+    qs_toggle();h_assert(!sa_active(qs_feet) && !qs_enemy_step(5000,0,1,1),"mute enemy steps");
+    qs_toggle();return 1;
+}
+fn test_sound() {
+    let seed=q_seed;
+    h_assert(qs_prepare(),"decode both rifles");
+    let i=0;
+    while i<4 {
+        let c=qs_clip(i);let frames=load64(c+8);
+        h_assert(frames>QS_RATE/4 && !sa_s16(load64(c)+2*(frames-1)),"natural ending");
+        let v=sa_voice(qs_mixer,qs_play(i/2));
+        h_assert(v && load64(v+SA_CLIP)==c,"rotate takes per rifle");
+        sa_mix(qs_mixer,qs_chunk,QS_FRAMES);
+        let j=0;let peak=0;
+        while j<QS_FRAMES {
+            peak=en_max(peak,render__abs(sa_s16(qs_chunk+4*j)));j=j+1;
+        }
+        h_assert(peak>14000 && peak<30000,"audible attack with headroom");
+        sa_reset(qs_mixer);i=i+1;
+    }
+    let near=shot_level(4000,0);
+    h_assert(shot_level(32000,0)<near/2 && shot_level(4000,180000)>0,"distance and orientation");
+    qs_toggle();
+    h_assert(!sa_active(qs_mixer) && !qs_play(0) && !qs_remote(1,5000,0,0),"mute clears current and new shots");
+    qs_toggle();h_assert(qs_play(1) && q_seed==seed,"audio never advances gameplay RNG");
+    test_reload_audio(0);test_reload_audio(1);test_step_audio();test_enemy_steps();
+    return 1;
+}
 fn main() {
     let e=engine_create(160,90,4096,ENGINE_SOFTWARE);
     h_assert(e && q_alloc() && quay_yard(e),"yard");
@@ -187,12 +340,13 @@ fn main() {
     q_select(0);h_assert(q_reload(),"reload again");
     let i=0;while i<130 {q_tick(16,0,0,0);i=i+1;}
     h_assert(!q_load && load64(q_mag())==30 && load64(q_mag()+8)==89,"reserve transfer");
-    q_round();q_walk(16,0,1,1);
+    q_round();q_walk(16,0,1,1,0);
     h_assert(q_pz<17500 && q_py<1620,"forward and crouch");
     q_round();q_aiming=1;q_jump=1;i=0;
     while i<12 {q_tick(16,0,0,0);i=i+1;}
     h_assert(q_aim==1000 && q_py>1620,"aim and jump");
     test_rounds();test_difficulty();test_pressure();
-    test_incoming_trace(e);engine_close(e);test_solo_aim();test_hitboxes();
+    test_incoming_trace(e);engine_close(e);test_solo_aim();test_hitboxes();test_movement();
+    test_sound();
     h_print(1,"Laituri 09 match checks passed\n");return 0;
 }
