@@ -14,6 +14,8 @@ global qn_frame_id=0;
 global qn_ready=0;
 global qn_held=0;
 global qn_local_ammo=0;
+global qn_heard=0;
+global qn_air=0;
 
 fn qn_address() {if qn_host {return qnet_addr;}return qn_invite;}
 // Connections are independent of seats. A pending handshake never
@@ -35,6 +37,7 @@ fn qn_clear() {
     qn_red=0;qn_blue=0;qn_roundwin= -1;qn_planted=0;qn_bomb_site=0;qn_fuse=0;qn_rescued=0;
     gui__zero(qn_hostages,64);
     qn_sent=0;qn_received=0;qn_hello=0;qn_ready=0;qn_pending=0;qn_actions=0;qn_held=0;
+    qn_steps=0;qn_heard=0;qn_air=0;
     qn_weapon=q_weapon;qn_offline=0;q_duel=0;return 1;
 }
 // Use the authoritative simulation locally without joining a room or
@@ -144,7 +147,7 @@ fn qn_input(socket,f,now) {
         let p=qn_slot(i);
         if gui__u32(f+4)!=2 {qnet_drop(socket);return 0;}
         if qn_phase==4 && gui__u32(f+8)==qn_generation && !qn_between && !qn_respawn(i) {
-            store64(p+288,load8(f+12));store64(p+304,load8(f+20)&1);
+            store64(p+288,gui__u32(f+12)&(255|Q_HOP|Q_WALK));store64(p+304,load8(f+20)&1);
             if qn_countdown {store64(p+88,load64(p+304));}
             if !qn_countdown {store64(p+296,load64(p+296)|(load8(f+16)&7));}
             store64(p+64,qn_bound(f+24,-360000,360000));store64(p+72,qn_bound(f+28,-83000,83000));
@@ -221,6 +224,9 @@ fn qn_snapshot(f) {
     gui__put32(f+48,qn_fuse);gui__put32(f+52,qn_generation);
     store8(f+84,qn_coop);store8(f+85,qn_side);store8(f+86,qn_level);store8(f+87,qn_botmask);
     store8(f+88,qn_field);store8(f+89,qn_allies);store8(f+90,qn_opponents);
+    // One bit per seat toggles at each audible contact. Repeated
+    // snapshots keep the same bit, and old senders leave it zero.
+    store8(f+91,qn_steps);
     if qn_phase==4 {qn_write_feed(f);}
     let i=0;
     while i<6 {
@@ -228,7 +234,10 @@ fn qn_snapshot(f) {
         if qn_present(i) {
             let p=qn_slot(i);let at=f+112+i*152;let j=0;
             while j<34 {gui__put32(at+j*4,load64(p+j*8));j=j+1;}
-            net_copy(at+136,p+272,16);
+            // Names have at most 14 bytes. The two padding bytes carry
+            // signed velocity in 64 mm/s steps for prediction resets.
+            net_copy(at+136,p+272,14);
+            store8(at+150,load64(p+320)/64);store8(at+151,load64(p+328)/64);
             let trace=qt_record(i);
             if qn_phase==4 && load64(trace+8) {
                 j=0;
@@ -264,7 +273,7 @@ fn qn_record(p,a) {
         store64(p+8*j,n);j=j+1;
     }
     if load64(p)<0 || load64(p)>1 || load64(p+32)<0 || load64(p+32)>1 ||
-       load64(p+88)<0 || load64(p+88)>1 || load64(p+192)<0 || load64(p+192)>670 ||
+       load64(p+88)<0 || load64(p+88)>1 || load64(p+192)<0 || load64(p+192)>Q_JUMP_MS ||
        load64(p+96)<0 || load64(p+96)>1000 || load64(p+104)<0 || load64(p+104)>2050 ||
        load64(p+184)<0 || load64(p+184)>1000 || load64(p+80)<0 || load64(p+80)>100 ||
        load64(p+24)<0 || load64(p+24)>3000 {return 0;}
@@ -273,7 +282,9 @@ fn qn_record(p,a) {
         let c=load8(a+136+j);if c && (c<32 || c>126) {return 0;}
         store8(p+272+j,c);j=j+1;
     }
-    store8(p+286,0);return 1;
+    store8(p+286,0);
+    store64(p+320,((load8(a+150)^128)-128)*64);
+    store64(p+328,((load8(a+151)^128)-128)*64);return 1;
 }
 fn qn_read_shot(i,data) {
     let shot=qt_record(i);let serial=gui__u32(data);
@@ -300,6 +311,7 @@ fn qn_snapshot_read(f) {
     qn_me=seat;qn_game=game;qn_phase=phase;
     qn_coop=load8(f+84);qn_side=load8(f+85);qn_level=load8(f+86);qn_botmask=load8(f+87);
     qn_field=load8(f+88);qn_allies=load8(f+89);qn_opponents=load8(f+90);
+    qn_steps=load8(f+91)&63;
     if qn_field>4 || (qn_field>=3)!=(game==3) {return qn_fail("Tuntematon kenttä.");}
     // Bits 1 and 2 can change as friends join. Seat 0 is the host.
     if qn_coop>1 || qn_side>1 || qn_level>2 || (!qn_coop && qn_botmask) ||
@@ -344,17 +356,22 @@ fn qn_receive(now) {
     return 1;
 }
 
+fn qn_reset_prediction(p) {
+    en_copy(qn_pred,p,288);store64(qn_pred+296,0);
+    en_copy(qn_pred+320,p+320,16);gui__zero(qn_pred+352,16);return 1;
+}
 // Preserve immediate local camera, jump and reload motion. Reconcile
 // distance errors against the host without snapping to each 32 ms sample.
 fn qn_correct(p,dt) {
     let v=qn_pred;
     if qn_between || load64(p+24) || load64(v+24) || load64(v+16)!=load64(p+16) {
-        en_copy(v,p,288);qn_load(v);return 1;
+        qn_reset_prediction(p);qn_load(v);return 1;
     }
     let dx=load64(p+40)-load64(v+40);let dz=load64(p+56)-load64(v+56);
     let delta=q_dist(dx,dz);
     if delta>1250 {
-        store64(v+40,load64(p+40));store64(v+56,load64(p+56));
+        en_copy(v+40,p+40,24);en_copy(v+184,p+184,32);
+        en_copy(v+320,p+320,16);gui__zero(v+352,16);
     }else if delta>320 || (!load64(v+208) && !load64(p+208)) {
         let scale=en_min(dt*15,1000);
         let x=load64(v+40)+dx*scale/1000;let z=load64(v+56)+dz*scale/1000;
@@ -368,12 +385,31 @@ fn qn_correct(p,dt) {
     }
     return 1;
 }
+fn qn_listen_steps(x,z,yaw) {
+    qs_listen(x,z,yaw);
+    let changes=qn_steps^qn_heard;qn_heard=qn_steps;
+    let air=0;let i=0;
+    while i<6 {
+        let bit=1<<i;let p=qn_slot(i);
+        if qn_present(i) && !qn_respawn(i) && load64(p+80)>0 {
+            if load64(p+192) {air=air|bit;}
+            if changes&bit && i!=qn_me && !qn_between && !qn_countdown &&
+               (!qn_teams() || qn_team(i)!=qn_team(qn_me)) {
+                qs_enemy_step(load64(p+40),load64(p+56),load64(p+200)>=180000,(qn_air&bit)!=0);
+            }
+        }
+        i=i+1;
+    }
+    qn_air=air;return 1;
+}
 fn qn_local_step(now,dt) {
     let p=qn_slot(qn_me);let local=p;
     if !qn_host {local=qn_pred;}
     if !qn_ready || qn_frame_id!=qn_generation {
+        // A late join or round change establishes a baseline, not a step.
+        qn_heard=qn_steps;qn_air=0;
         qn_ready=1;qn_frame_id=qn_generation;qn_pending=0;qn_actions=0;
-        if !qn_host {en_copy(local,p,288);}
+        if !qn_host {qn_reset_prediction(p);}
         qn_load(local);
     }
     if !qn_host {qn_correct(p,dt);if qn_between {q_spark=en_max(0,q_spark-dt);}}
@@ -400,13 +436,14 @@ fn qn_local_step(now,dt) {
     if qn_present(q_watch) && qn_respawn(qn_me) {
         let view=qn_slot(q_watch);x=load64(view+40);z=load64(view+56);yaw=load64(view+64);
     }
+    qn_listen_steps(x,z,yaw);
     let i=0;
     while i<6 {
         let other=qn_slot(i);
         if i!=qn_me && qn_present(i) && load64(other+224)>load64(other+368) {
             let dx=load64(other+40)-x;let dz=load64(other+56)-z;
-            if i==q_watch {qs_play(load64(other+88),0);}
-            else {qs_play(2,(dx*fixed3_cos(yaw)+dz*fixed3_sin(yaw))/en_max(1,q_dist(dx,dz))/12500);}
+            if i==q_watch {qs_play(load64(other+88));}
+            else {qs_remote(load64(other+88),dx,dz,yaw);}
         }
         store64(other+368,load64(other+224));i=i+1;
     }

@@ -46,19 +46,20 @@ fn compile_game(source,name,target) {
     h_ok(args);
     return out;
 }
-// Keep the renderer from the previous SDK pin (Flexscript PR #6) until it
-// lands upstream. Neither the native nor Wasm build edits the SDK checkout.
-fn sdk_stage(web) {
+// Apply platform-specific changes only to temporary SDK copies.
+fn sdk_stage(web,windows) {
     let stage=h_temp();
     h_ok(h_args("cp","-aL","flexscript/lib","flexscript/libs",stage,0));
     if web {h_ok(h_args("cp","-aL","flexscript/platform/wasm/.",stage,0,0));}
     else {h_ok(h_args("cp","-aL","flexscript/scripts","flexscript/platform","flexscript/keys",stage));}
-    h_check(h_wait(h_spawn(h_args("git","apply",h_absolute("retained.patch"),0,0,0),"",stage)),0,0);
+    if windows {
+        h_check(h_wait(h_spawn(h_args("git","apply",h_absolute("windows-render.patch"),0,0,0),"",stage)),0,0);
+    }
     h_setenv("FLEXSCRIPT_LIB",h_join(stage,"libs"));
     return stage;
 }
 fn game_web(test) {
-    let stage=sdk_stage(1);
+    let stage=sdk_stage(1,0);
     let dir="build/web";h_remove(dir);h_mkdir(dir);
     h_ok(h_args("cp","-R","assets",dir,0,0));
     compile_game("web/main.flex","web/game","wasm32");
@@ -124,7 +125,7 @@ fn main(argc,argv) {
         "usage: build/make [build|run [options]|test|windows|macos|web|web-test|previews]");
     h_mkdir("build");sdk_prepare();
     if web {return game_web(h_equal(mode,"web-test"));}
-    let stage=sdk_stage(0);
+    let stage=sdk_stage(0,h_equal(mode,"windows"));
     if previews {
         let tool=compile_game("web/previews.flex","previews",0);
         h_remove(stage);

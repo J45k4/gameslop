@@ -1,4 +1,5 @@
 import "engine";
+import "surfaces.flex";
 
 // Laituri 09. All dimensions in millimetres. Every solid on the apron is
 // placed and registered together. The skyline lives outside the perimeter.
@@ -16,6 +17,10 @@ global qy_mark=0;
 global qy_wire=0;
 global qy_sheet=0;
 global qy_badge=0;
+global qy_load_plate=0;
+global qy_door=0;
+global qy_door_red=0;
+global qy_door_gold=0;
 global qy_number=0;
 
 fn qy_node(e,g,mesh,m,x,y,z) {
@@ -25,6 +30,10 @@ fn qy_node(e,g,mesh,m,x,y,z) {
     return n;
 }
 fn qy_box(e,g,m,x,y,z,w,h,d) {
+    let edge=en_min(w,en_min(h,d));
+    if !qy_exterior && edge>=68 && edge<=2500 {
+        return qy_node(e,g,engine_rounded_box(e,w,h,d,en_min(25,edge/8),1),m,x,y,z);
+    }
     return qy_node(e,g,engine_box(e,w,h,d),m,x,y,z);
 }
 fn qy_group(e,x,y,z,a) {
@@ -53,24 +62,36 @@ fn qy_pixel(p,rgb,d) {
     store8(p+1,render__limit(((rgb>>8)&255)+d,0,255));
     store8(p+2,render__limit((rgb&255)+d,0,255));store8(p+3,255);return 1;
 }
-// Six-row stencil. The shipping marks follow the folds in the metal.
-fn qy_letter(code,x,y) {
-    if x<0 || y<0 || x>=4 || y>=6 {return 0;}
-    return (code>>(23-4*y-x))&1;
+// Smooth curves on the painted cargo identification. Coordinates are
+// local to a single 100 by 150 stencil, including the margin.
+fn qy_id_digit(x,y,nine) {
+    if x<0 || x>=100 || y<0 || y>=150 {return 0;}
+    let dx=render__abs(x-50);let dy=render__abs(y-75);
+    if nine {
+        if y>=81 {return render__abs(x-73+(y-81)/2)<14;}
+        dy=render__abs(y-45);
+    }
+    let h=29;if nine {h=0;}
+    let r=dx*dx+en_max(0,dy-h)*en_max(0,dy-h);
+    return r<1936 && r>441;
 }
 fn qy_logo(x,y) {
     if x<24 || x>485 || y<62 || y>=182 {return 0;}
+    let v=y-62;
     if x<132 {
-        let u=x-24;let v=y-62;
+        let u=x-24;
         return u+v/2>51 && u+v/2<152 && (u+v/2)%34<23;
     }
-    if x<151 {return 0;}
-    let i=(x-151)/17;let j=(y-62)/20;
-    return qy_letter(0x699f99,i,j) || qy_letter(0x99f999,i-5,j) ||
-           qy_letter(0xf66666,i-10,j) || qy_letter(0xf6666f,i-15,j);
+    let u=x-141-(120-v)/11;if u<0 || u>=330 {return 0;}
+    let k=u/84;let t=u%84;
+    if t>70 {return 0;}
+    if !k {return render__abs(render__abs(t-35)-v/5-6)<12 || (v>68 && v<88 && t>12 && t<58);}
+    if k==1 {return t<21 || t>49 || (v>48 && v<69);}
+    if k==2 {return v<21 || (t>24 && t<46);}
+    return (t>24 && t<46) || v<17 || v>102;
 }
 fn qy_stencil(x,y,rgb) {
-    let cream=0xfff6dc;let ink=0x203945;
+    let cream=0xeee7d4;let ink=0x203945;
     // Load plates and reflective tabs on the bottom rail.
     if y>220 && y<233 && (x+28)%112<34 {return cream;}
     if x>437 && x<494 && y>20 && y<60 {
@@ -83,9 +104,10 @@ fn qy_stencil(x,y,rgb) {
         let u=x-118;let v=y-46;
         if u>0 && v>0 && u<283 && v<152 {
             if u<6 || v<6 || u>276 || v>145 {return ink;}
-            let a=(u-22)/16;let b=(v-24)/17;
-            if u>=22 && v>=24 && (qy_letter(0xe99e88,a,b) ||
-               qy_letter(0x699996,a-5,b) || qy_letter(0x69971e,a-10,b)) {return ink;}
+            let a=(u-22)*5/4;let b=(v-24)*3/2;
+            if u>=22 && v>=24 && b<150 && ((a<92 && (a<25 || b<24 ||
+               (b>=63 && b<87) || (a>=66 && b<70))) ||
+               qy_id_digit(a-103,b,0) || qy_id_digit(a-201,b,1)) {return ink;}
         }
     }else {
         // A white compass rose and two thin waterlines on the red fleet.
@@ -97,20 +119,34 @@ fn qy_stencil(x,y,rgb) {
     }
     return rgb;
 }
+// Runs below the top rail, flecks of exposed primer on folded edges
+// and grime where a spreader or forklift has knocked the paint away.
+fn qy_weather(p,x,y,rgb,ink) {
+    let fleck=qy_hash(x,y);let patch=qy_grain(x,y,9);
+    let rain=qy_grain(x,y/9,3);let edge=en_min(en_min(x,511-x),en_min(y,255-y));
+    let wear=patch+(rain-128)/2+fleck/3;
+    let c=rgb;
+    if wear<292 && fleck>7 {c=ink;}
+    let d=(fleck-128)/11+(qy_grain(x,y,29)-128)/7+(rain-128)/6;
+    if y>181 {d=d-(y-181)*en_max(8,rain-86)/175;}
+    if y<50 {d=d-(50-y)*(255-rain)/260;}
+    if edge<22 {d=d-22+edge;}
+    let lip=en_min(x%26,26-x%26);
+    if lip<=1 && patch>138 {d=d+22;}
+    if wear>335 || wear+en_max(0,15-edge)*9>272 || (lip<1 && wear>238) {
+        c=0x77412c;d=d+(fleck-121)/4;
+        if wear>304 {c=0x4d3025;}
+    }
+    return qy_pixel(p,c,d);
+}
 fn qy_map(e,kind,rgb) {
     let w=512;let h=256;
-    if !kind {h=512;}
     let data=engine_buffer(w*h*4);if !data {qy_error=1;return 0;}
     let i=0;
     while i<w*h {
         let x=i%w;let y=i/w;let p=data+i*4;let c=rgb;
         let grain=qy_hash(x,y);let d=(grain-128)/9;
-        if !kind {
-            d=(grain-128)/5+(qy_grain(x,y,12)-128)/7+(qy_grain(x,y,64)-128)/6;
-            if grain<14 {d=d-29;}
-            if x<2 || y<2 {d=d-40;}
-            if (x+y/7)%267<42 {d=d-12;}
-        }else if kind==1 {
+        if kind==1 {
             d=d+(qy_grain(x,y,32)-128)/10;
             if y>194 {d=d-(y-194)/3;}
             if qy_hash(x,y/50)<30 {d=d-12;}
@@ -124,45 +160,34 @@ fn qy_map(e,kind,rgb) {
             qy_pixel(p,c,d);
             if (x+y)%32>=3 && (x+256-y)%32>=3 {store8(p+3,0);}
         }else if kind==5 {
-            if grain>5 {c=qy_stencil(x,y,rgb);}
-            if y>218 {d=d-(y-218);}
-            if grain<34 && (y<8 || y>247 || x<6 || x>505) {c=0x8c4c32;}
-            if qy_hash(x,y/70)<26 {d=d-14;}
+            qy_weather(p,x,y,rgb,qy_stencil(x,y,rgb));
+        }else if kind==7 {
+            let b=y%62;
+            if b<9 {d=d-57+4*b;}else if b<17 {d=d+29-3*(b-9);}
+            if x<12 || x>498 {d=d-32;}
+            if x>37 && x<477 && b>=4 && b<8 && (x%37<4) {d=d+46;}
+            qy_weather(p,x,y,rgb,rgb);
+            let k=0;
+            while k<3 {store8(p+k,render__limit(load8(p+k)+d,0,255));k=k+1;}
+        }else if kind==8 {
+            c=0xe6e1d3;
+            if x<10 || x>501 || y<10 || y>245 || (y<62 && x<450) {c=0x162329;}
+            if x>42 && x<226 && y>86 && y<210 && x%13<3+qy_hash(x/13,6)%8 {c=0x142127;}
+            if x>258 && x<450 && y>85 && y<218 && y%24<11 {c=0x505054;}
         }else {
-            let a=(x-76)/40;let b=(y-26)/34;
-            if x>=76 && y>=26 && (qy_letter(0x699996,a,b) || qy_letter(0x69971e,a-5,b)) {c=0xfff7dc;}
+            if qy_id_digit(x/2-24,y*3/5,0) || qy_id_digit(x/2-132,y*3/5,1) {c=0xfff7dc;}
             if x<12 || y<12 || x>=500 || y>=244 {c=0xfeb039;}
         }
-        if kind!=4 {qy_pixel(p,c,d);}
+        if kind!=4 && kind!=5 && kind!=7 {qy_pixel(p,c,d);}
         i=i+1;
     }
     let t=engine_texture(e,data,w,h);engine_buffer_free(data,w*h*4);
     if !t {qy_error=1;}return t;
 }
 fn qy_sky(e) {
-    let bytes=512*256*24;let data=engine_buffer(bytes);if !data {return 0;}
-    let i=0;
-    while i<512*256 {
-        let x=i%512;let y=i/512;let p=data+i*24;
-        let a=render__limit(y-84,0,44);
-        // Wrap each octave at the panorama seam. Fade both poles to
-        // a uniform colour so rays meeting there agree at every yaw.
-        if x==511 {x=0;}
-        let cloud=render__limit(qy_grain(x,y*3,16)+qy_grain(x,y*2,8)/2+
-                                qy_grain(x,y*2,4)/4+qy_grain(x,y,2)/9-231,0,140);
-        cloud=cloud*render__limit(y,0,48)/48;
-        let r=6600+a*a*18+cloud*265;let g=17300+a*a*14+cloud*230;
-        let b=32000+a*a*8+cloud*190;
-        if y>128 {
-            let t=render__limit(y-128,0,9);
-            r=r+(13900-r)*t/9;g=g+(16200-g)*t/9;b=b+(17400-b)*t/9;
-        }
-        store64(p,r);store64(p+8,g);store64(p+16,b);i=i+1;
-    }
-    let ok=engine_environment(e,data,512,256);engine_buffer_free(data,bytes);
-    return ok && engine_sky(e,0,0,1150) && engine_background(e,0xaccfe4) &&
-           engine_sun(e,-660,840,410,470,1130) && engine_sun_colour(e,0xffe6c6) &&
-           engine_sun_radius(e,18);
+    return qmat_day(e) && engine_background(e,0xb7d2e6) &&
+           engine_sun(e,-840,835,165,475,1510) && engine_sun_colour(e,0xffe6c6) &&
+           engine_sun_radius(e,27);
 }
 // Flat strips and sloping folds have separate normals but continuous UVs.
 fn qy_fold(e) {
@@ -183,11 +208,14 @@ fn qy_fold(e) {
     }
     let id=engine_mesh(e,data,count);engine_buffer_free(data,count*32);return id;
 }
-fn qy_skin(e,rgb) {return engine_pbr(e,0xffffff,140,670,55,0,qy_map(e,5,rgb));}
-fn qy_enamel(e,rgb) {return engine_pbr(e,rgb,185,610,75,0,qy_paint);}
+fn qy_skin(e,rgb) {return engine_maps(e,engine_pbr(e,0xffffff,130,730,50,0,qy_map(e,5,rgb)),qmat_normal,qmat_orm);}
+fn qy_enamel(e,rgb) {return qmat_steel(e,rgb,165,730,62,0);}
 fn qy_container(e,x,z,turn,skin,rgb,stack) {
     let angle=0;if turn {angle=90000;}
     let g=qy_group(e,x,stack*2590,z,angle);let m=qy_enamel(e,rgb);
+    let door=qy_door;
+    if rgb==0xbc462a {door=qy_door_red;}
+    if rgb==0xe29b2f {door=qy_door_gold;}
     qy_box(e,g,m,0,1295,0,5850,2490,2330);
     let s= -1;
     while s<=1 {
@@ -198,12 +226,17 @@ fn qy_container(e,x,z,turn,skin,rgb,stack) {
             qy_box(e,g,m,0,1295+t*1227,s*1165,6000,136,104);
             qy_box(e,g,m,s*2940,1295,t*1142,123,2580,150);
             qy_box(e,g,qy_iron,s*2980,1295+t*1215,0,86,125,2400);
-            qy_box(e,g,m,s*2945,1295,t*537,71,2260,1040);
-            qy_box(e,g,qy_steel,s*3000,1295,t*755,45,2300,52);
-            qy_box(e,g,qy_steel,s*3000,1295,t*210,45,2300,52);
-            qy_box(e,g,qy_iron,s*3010,1030,t*475,60,74,586);
-            qy_box(e,g,qy_ivory,s*3015,1900,t*476,28,192,340);
-            qy_box(e,g,qy_iron,s*3030,1930,t*476,14,55,247);
+            let panel=qy_box(e,g,door,s*2945,1295,t*537,1040,2260,71);
+            engine_rotation(e,panel,0,90000*s,0);
+            let rod=engine_drum(e,23,0,2300,2,10);
+            qy_node(e,g,rod,qy_steel,s*3000,1295,t*755);
+            qy_node(e,g,rod,qy_steel,s*3000,1295,t*210);
+            qy_box(e,g,qy_iron,s*3006,1030,t*475,42,87,586);
+            qy_box(e,g,qy_steel,s*3033,1032,t*475,24,36,535);
+            qy_box(e,g,qy_steel,s*3000,1840,t*755,63,95,89);
+            qy_box(e,g,qy_steel,s*3000,415,t*210,63,95,89);
+            let plate=qy_box(e,g,qy_load_plate,s*2996,1900,t*476,368,211,12);
+            engine_rotation(e,plate,0,s*90000,0);
             qy_box(e,g,qy_amber,s*3015,1650,t*476,28,97,340);
             qy_box(e,g,qy_iron,s*3000,2240,t*986,62,116,238);
             qy_box(e,g,qy_iron,s*3000,420,t*986,62,116,238);
@@ -240,8 +273,7 @@ fn qy_cases(e,x,z,levels) {
             let brace=qy_beam(e,g,qy_wood,-555,-409,555,409,0,90);
             engine_position(e,brace,s*651,0,0);
             engine_rotation(e,brace,0,-53600,90000);
-            qy_box(e,g,qy_ivory,-310,250,s*642,310,196,20);
-            qy_box(e,g,qy_iron,-310,268,s*657,224,53,18);
+            qy_box(e,g,qy_load_plate,-310,250,s*642,310,178,20);
             s=s+2;
         }
         n=n+1;
@@ -256,12 +288,28 @@ fn qy_grate(e,x,z) {
     }
     return 1;
 }
+fn qy_lane_paint(e,colour) {
+    let data=engine_buffer(512*128*4);if !data {qy_error=1;return 0;}
+    let i=0;
+    while i<512*128 {
+        let x=i%512;let y=i/512;let p=data+i*4;
+        let grit=qy_hash(x,y);let wear=qy_grain(x,y,6);
+        qy_pixel(p,colour,(grit-128)/5+(wear-144)/4);
+        if wear+grit/2>300 || grit<6 || en_min(y,127-y)<grit/76 {store8(p+3,0);}
+        i=i+1;
+    }
+    let tex=engine_texture(e,data,512,128);engine_buffer_free(data,512*128*4);
+    return engine_cutout(e,engine_pbr(e,0xffffff,0,821,0,0,tex),115);
+}
 fn qy_road(e) {
-    let asphalt=engine_pbr(e,0x899093,40,866,0,0,qy_map(e,0,0xdedddb));
+    let asphalt=qmat_floor(e,0xdde1e0,890,1,1);
+    let white=qy_lane_paint(e,0xe5e2cf);
     let slab=engine_plane(e,5700,5500,5,5);
     let i=0;
     while i<48 {
-        qy_node(e,0,slab,asphalt,(i%6)*5700-14250,0,(i/6)*5500-19250);i=i+1;
+        let pad=qy_node(e,0,slab,asphalt,(i%6)*5700-14250,0,(i/6)*5500-19250);
+        if qy_hash(i,5)>127 {engine_rotation(e,pad,0,180000,0);}
+        i=i+1;
     }
     let s= -1;
     while s<=1 {
@@ -283,17 +331,17 @@ fn qy_road(e) {
     }
     i= -6;
     while i<=6 {
-        if i!=4 && i!= -4 {qy_box(e,0,qy_ivory,0,1,i*3100,106,3,1410);}
+        if i!=4 && i!= -4 {qy_box(e,0,white,0,1,i*3100,106,3,1410);}
         i=i+1;
     }
     s= -1;
     while s<=1 {
-        let arm=qy_box(e,0,qy_ivory,s*312,1,11900,954,3,190);
+        let arm=qy_box(e,0,white,s*312,1,11900,954,3,190);
         engine_rotation(e,arm,0,-45000*s,0);
-        qy_box(e,0,qy_ivory,s*570,1,15390,960,3,135);
+        qy_box(e,0,white,s*570,1,15390,960,3,135);
         s=s+2;
     }
-    qy_box(e,0,qy_ivory,0,1,12360,189,3,1430);
+    qy_box(e,0,white,0,1,12360,189,3,1430);
     return 1;
 }
 // Bolt-down curb, rails and wire screen around the safe play area.
@@ -466,18 +514,25 @@ fn qy_water(e) {
 
 fn quay_yard(e) {
     qy_error=0;qy_exterior=1;
-    if !qy_sky(e) {return 0;}
-    qy_paint=qy_map(e,1,0xf2f1e9);
-    qy_steel=engine_pbr(e,0x909da1,520,510,0,0,qy_paint);
-    qy_iron=qy_enamel(e,0x273c44);
-    qy_ivory=qy_enamel(e,0xefe9d4);qy_red=qy_enamel(e,0xc35337);
-    qy_amber=qy_enamel(e,0xf7a832);
-    qy_glass=engine_pbr(e,0x254557,640,240,200,0,0);
-    qy_wood=engine_pbr(e,0xd1a374,0,880,0,0,qy_map(e,2,0xf0e3c9));
-    qy_mark=engine_pbr(e,0xf8b536,0,850,0,0,qy_paint);
+    if !qy_sky(e) || !qmat_init(e) {return 0;}
+    // The distant wharf is always outside the fence. Give its surfaces a
+    // cool atmospheric fill without marching a fog ray for every pixel.
+    qy_paint=qmat_paint;
+    qy_steel=engine_pbr(e,0x93a3ab,305,635,0,116,qy_paint);
+    qy_iron=engine_pbr(e,0x536673,120,680,0,136,qy_paint);
+    qy_ivory=engine_pbr(e,0xdbdcd5,130,658,0,82,qy_paint);
+    qy_red=engine_pbr(e,0xae6153,155,688,0,92,qy_paint);
+    qy_amber=engine_pbr(e,0xe3aa52,120,657,0,120,qy_paint);
+    qy_glass=engine_pbr(e,0x455f72,525,313,200,62,0);
+    qy_wood=qmat_wood(e);
+    qy_mark=qy_lane_paint(e,0xecac3e);
     qy_wire=engine_cutout(e,engine_pbr(e,0xffffff,300,740,0,0,qy_map(e,4,0x485a60)),96);
     qy_number=engine_pbr(e,0xffffff,70,710,0,150,qy_map(e,6,0x11495e));
     qy_sheet=qy_fold(e);
+    qy_load_plate=engine_pbr(e,0xffffff,120,670,0,0,qy_map(e,8,0));
+    qy_door=engine_pbr(e,0xffffff,100,626,0,0,qy_map(e,7,0x245d65));
+    qy_door_red=engine_pbr(e,0xffffff,100,626,0,0,qy_map(e,7,0x9b4431));
+    qy_door_gold=engine_pbr(e,0xffffff,100,626,0,0,qy_map(e,7,0xda9437));
     qy_badge=qy_skin(e,0x186371);
     let orange=qy_skin(e,0xbc462a);let yellow=qy_skin(e,0xe29b2f);
     qy_water(e);qy_coaster(e);
@@ -496,6 +551,8 @@ fn quay_yard(e) {
     // Keep a sight line along the central dashed lane. Side runs join it
     // between staggered steel stacks and lower single-case cover.
     qy_exterior=0;
+    qy_steel=qmat_steel(e,0x909da1,520,590,0,0);
+    qy_iron=qy_enamel(e,0x273c44);qy_amber=qy_enamel(e,0xf4b840);
     qy_hold(e,-5200,9800,1,qy_badge,0x186371,0);
     qy_hold(e,6650,11200,0,orange,0xbc462a,0);
     qy_hold(e,-11300,4000,0,orange,0xbc462a,1);

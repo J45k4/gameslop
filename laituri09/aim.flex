@@ -1,6 +1,7 @@
 // Laituri 09 precision hall. Both halves share the same geometry, including
 // the cover registered for movement, bot routes and line-of-sight queries.
 import "engine";
+import "surfaces.flex";
 
 global qa_ok=0;
 global qa_dusk=0;
@@ -121,7 +122,7 @@ fn qa_case(e,x,z,tall,paint,glow) {
 fn qa_court(e) {
     qa_box(e,0,qa_dusk,0,-135,0,18500,180,23500);
     let tile=engine_box(e,2228,88,2280);
-    let floor=engine_pbr(e,0x596a76,190,595,80,0,0);
+    let floor=qmat_floor(e,0xb2c9d4,767,1,1);
     let i=0;
     while i<80 {
         qa_piece(e,0,floor,tile,(2*(i%8)-7)*1125,-44,(2*(i/8)-9)*1150);i=i+1;
@@ -159,20 +160,20 @@ fn qa_court(e) {
 }
 
 fn qa_hall(e) {
-    qa_ok=1;
-    qa_dusk=engine_pbr(e,0x101b2c,60,650,0,0,0);
-    qa_frame=engine_pbr(e,0x26374a,200,500,0,0,0);
-    qa_slate=engine_pbr(e,0x42546a,220,470,0,0,0);
-    qa_mist=engine_pbr(e,0xe3ede9,130,620,0,98,0);
+    qa_ok=qmat_init(e);
+    qa_dusk=qmat_steel(e,0x101b2c,60,650,0,0);
+    qa_frame=qmat_steel(e,0x26374a,200,500,0,0);
+    qa_slate=qmat_steel(e,0x42546a,220,470,0,0);
+    qa_mist=qmat_steel(e,0xe3ede9,130,620,0,98);
     qa_led=engine_pbr(e,0xbfeaff,0,420,0,2450,0);
     qa_gold=engine_pbr(e,0xffc356,50,565,0,720,0);
-    qa_teal=engine_pbr(e,0x0289ac,70,480,0,220,0);
+    qa_teal=qmat_steel(e,0x0289ac,70,480,0,220);
     qa_ice=engine_pbr(e,0x25e5ff,0,450,0,2400,0);
-    qa_orange=engine_pbr(e,0xe1441f,70,480,0,170,0);
+    qa_orange=qmat_steel(e,0xe1441f,70,480,0,170);
     qa_flare=engine_pbr(e,0xff5921,0,480,0,2200,0);
     engine_background(e,0x26374a);
     engine_sun(e,120,1000,0,565,850);
-    engine_sun_colour(e,0xe4eeff);
+    engine_sun_colour(e,0xe4eeff);engine_sun_radius(e,48);
     engine_emitter(e,0,0,3420,-8440,0xff9967,7200,720,1150);
     engine_emitter(e,1,0,3420,8440,0x82e6ff,7200,720,1150);
     qa_gallery(e,-1);qa_gallery(e,1);

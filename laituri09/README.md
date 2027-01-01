@@ -4,7 +4,10 @@
 
 Laituri 09 is a first-person game built with the
 [Flexscript engine](https://github.com/J45k4/flexscript/tree/master/libs/engine).
-The game generates five arenas, a shooting range, characters, weapons and sounds in code.
+The game generates five arenas, a shooting range, characters and weapons
+in code. The Flexscript mixer runs at 48 kHz on desktop and 22.05 kHz in
+the browser. Original effects made with Sound are embedded in `shots.flex`
+and `foley.flex`.
 Use **Enter** for solo play, **K** to cycle maps, **T** to switch sides and
 **N** to open multiplayer. The in-game menus and player guide are in Finnish.
 See [Build from source](#build-from-source) for Windows, Linux and macOS.
@@ -186,29 +189,34 @@ Seuraavan erän alussa näkymä palaa omaan hahmoosi.
 | 1 tai 2 | Valitse AK-47 tai M4 |
 | Hiiren rulla tai Q | Vaihda asetta |
 | R | Lataa |
-| Välilyönti | Hyppää |
+| Välilyönti | Hyppää. Pidä pohjassa ketjuttaaksesi hypyt. |
+| Shift | Kävele hitaasti ilman askelääniä |
 | Ctrl tai C | Kyykisty |
 | E pohjassa | Asenna, pura tai ota panttivanki mukaan |
 | E ampumaradalla | Tyhjennä taulut ja nollaa laskurit |
 | Tab pohjassa | Näytä tulostaulu DM-, Pommi-, Panttivangit- ja Aim-peleissä |
 | N | Avaa moninpeli päävalikosta |
-| F3 | Näytä tai piilota FPS-mittari |
+| F2 | Avaa työpöytäversion grafiikka-asetukset päävalikosta tai pelin aikana |
+| F3 | Näytä tai piilota nopeus ja FPS |
 | F4 | Vaihda kuvatilaa pelin aikana tai valikossa |
 | M | Äänet päälle tai pois |
 | F11 | Vaihda koko näytön tilaan tai takaisin |
 | Esc | Avaa valikko ja vapauta hiiri. Yksinpeli pysähtyy, verkko-ottelu jatkuu. Päävalikossa Esc sulkee pelin. |
 | Askelpalautin | Palaa yksinpelin tauko- tai tulosruudusta päävalikkoon |
 
-FPS-mittari näkyy pelin aikana alhaalla keskellä. Lukema päivittyy noin
-puolen sekunnin välein ja kertoo, montako kuvaa peli piirsi sekunnissa
-kyseisen jakson aikana.
+**Bunnyhop.** Ota vauhtia W:llä ja pidä välilyönti pohjassa. Vapauta W
+ilmassa. Paina D:tä ja käännä hiirtä loivasti oikealle, sitten paina
+A:ta ja käännä vasemmalle. Vaihda puolta sulavasti. Voit myös ajoittaa
+hypyt itse painamalla välilyöntiä juuri ennen laskeutumista.
 
-Peli käynnistyy **Nopeus**-tilassa. **Laatu** lisää jälkikäsittelyn ja
-epäsuoran valon varjostuksen. Molemmissa tiloissa varjokartan tarkkuus
-on sama. **F4** vaihtaa tilaa ja näyttää valinnan. 3D-kuva mukautuu
-ikkunan kuvasuhteeseen. Suurissa ikkunoissa peli piirtää 3D-näkymän
-noin 1280 × 720 pikseliä vastaavalla tarkkuudella ja käyttöliittymän
-suoraan ikkunan kokoon.
+Alareunan mittari näyttää vaakanopeuden ja FPS-lukeman. Nopeus muuttuu
+kultaiseksi, kun ylität tavallisen 5 m/s juoksuvauhdin. Hyppimällä voit
+päästä 7,5 m/s asti. Maassa pysähdyt nopeammin napauttamalla vastakkaista
+liikenäppäintä. Esimerkiksi oikealle liikkuessa vapauta D ja napauta A:ta.
+
+Stereoäänellä kuulet, mistä suunnasta vihollinen lähestyy. Askeleet ja
+hyppyjen alastulot vaimenevat etäisyyden kasvaessa ja esteiden takana.
+Kyykyssä tai **Shift** pohjassa voit liikkua äänettömästi.
 
 Tutkassa näkyvät suojat, oma katselusuunta sekä hetkittäin ampuvat
 vastustajat. AK-47 tekee enemmän vahinkoa osumaa kohti. M4 ampuu
@@ -216,6 +224,33 @@ nopeammin ja tähtäin nousee vähemmän. Molemmilla on omat lippaat ja
 varapatruunat. Aseen vaihto keskeyttää latauksen. Laukausvana näyttää luodin
 reitin ensimmäiseen osumaan asti. Myös muiden pelaajien ja bottien laukaukset
 näkyvät.
+
+## Grafiikka
+
+Kenttien [pintamateriaalit ja taivas](surfaces.md) ovat mukana pelissä.
+Kulumajäljet sekä puun ja metallin kiilto näkyvät molemmissa kuvatiloissa.
+
+Selaimessa voit vaihtaa kuvatilaa painamalla **F4**.
+Työpöytäversiossa avaa **Grafiikka** päävalikosta tai taukovalikosta tai paina **F2**.
+Napsauta vaihtoehtoa tai valitse rivi nuolilla **↑ ↓** ja arvo nuolilla
+**← →**. Muutos näkyy heti kentässä ja tallentuu automaattisesti.
+**R** palauttaa oletukset ja **Esc** palaa edelliseen valikkoon.
+Verkko-ottelu jatkuu asetusten ollessa auki.
+
+| Asetus | Vaikutus |
+| --- | --- |
+| Kuvatila | **Nopeus** on oletus. **Laatu** lisää jälkikäsittelyn ja epäsuoran valon varjostuksen. |
+| 3D-tarkkuus | 540p, 720p, 900p tai 1080p määrää 3D-kuvan pikselimäärän ylärajan. Oletus on 720p. Yläkulmassa näkyy todellinen tarkkuus. Kuvasuhde seuraa ikkunaa ja käyttöliittymä piirretään erikseen. |
+| Varjot | Valitse varjokartan sivun pituudeksi 512, 1024 tai 2048 pikseliä tai kytke varjot pois. Oletus on 2048. |
+| Kirkkaus | Säädä pelimaailman valotusta välillä 75–150 %. |
+| FPS-raja | Valitse 60, 120, 144, 165 tai 240 FPS tai **Vapaa**. Oletus on 165 FPS. |
+| Näyttötila | Vaihda ikkunan ja koko näytön välillä. |
+| Mittarit | Näytä tai piilota nopeus ja FPS. |
+
+Jos haluat lisää nopeutta Laatu-tilassa, kokeile ensin 1024 pikselin
+varjokarttaa ja tarvittaessa 540p-tarkkuutta. Ohjelmistorenderöinti säätää
+tarkkuutta automaattisesti. Macin Metal-versiossa tarkkuus on 1280 × 720
+ja kuvatila määrää varjokartan koon.
 
 ## Build from source
 
@@ -236,11 +271,8 @@ build/make run
 Run the remaining commands from `laituri09/`. The first build fetches
 the [locked SDK revision](flexscript.lock) into `flexscript/` and compiles
 its desktop compiler into `build/flex`. This revision includes the Windows
-and macOS targets and [WebRTC data channels](https://github.com/J45k4/flexscript/pull/7).
-The build applies [retained.patch](retained.patch) in a temporary SDK tree
-to preserve the renderer optimizations from the
-[previous pin](https://github.com/J45k4/flexscript/commit/f2c1d11bd86abc3717a141cf7927dda7db3e9c24).
-Remove that patch and its build step once the pin contains both changes.
+and macOS targets, the [retained renderer updates](https://github.com/J45k4/flexscript/pull/6)
+and [WebRTC data channels](https://github.com/J45k4/flexscript/pull/7).
 You can rebuild offline with `build/make` and start
 `build/laituri09` directly. If you change the lock, move your existing
 `flexscript/` aside before rebuilding. To try a different development SDK
@@ -274,9 +306,23 @@ To regenerate the six location images with the native engine, run
 
 ### Windows x64
 
-Run `build/make windows` on Linux or in WSL. This writes `build/laituri09.exe`
-and the Windows tests. In PowerShell, from the same game directory, install
-the SDK's verified SDL runtimes and start the game.
+On Linux or in WSL the Windows build applies the
+[rendering update](windows-render.patch) to its temporary SDK copy.
+Remove the patch and its build step once the pinned SDK includes
+[Flexscript PR #8](https://github.com/J45k4/flexscript/pull/8).
+
+```sh
+build/make windows
+```
+
+The update lets OpenGL render the next frame while SDL presents the
+previous one. The game keeps at most one previous copy in flight.
+Resolution, shadows and post-processing stay at the selected settings.
+With the unpatched SDK the game still builds and waits for each frame.
+
+The build writes `build/laituri09.exe` and the Windows tests. In PowerShell,
+from the same game directory, install the SDK's verified SDL runtimes and
+start the game.
 
 ```powershell
 .\flexscript\scripts\install-windows-graphics.ps1
@@ -333,9 +379,10 @@ build/laituri09
 
 ### Launch options
 
-Play and benchmarks default to the fast mode. Use `--quality` for full
-post-processing. Still captures default to quality mode. Pass `--fast`
-with `--capture` to capture the default gameplay settings.
+Interactive play loads graphics preferences from the SDL user preferences
+folder (`Gameslop/Laituri09/graphics.bin`). Use `--quality` or `--fast` to
+override the saved profile for one launch. Benchmarks and captures ignore
+saved settings. Benchmarks default to fast mode and captures to quality mode.
 
 Use `--mute` to disable sound and `--field 0` through `--field 4` to
 select Satama, Valimo, Kasvihuone, Halli or Tutka. Use `--training`

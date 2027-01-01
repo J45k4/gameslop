@@ -32,7 +32,7 @@ fn check_budget() {
     engine_timing(e,16000);qw_budget(e);
     engine_timing(e,120000);qw_budget(e);qw_budget(e);qw_budget(e);
     h_assert(qw_light && engine_width(e)==640,"slow GPU scales the scene");
-    press(61);h_assert(q_quality && engine_width(e)==1280,"quality override");press(61);
+    press(61);h_assert(qv_get(QV_QUALITY) && engine_width(e)==1280,"quality override");press(61);
     h_assert(engine_browser_attach(e,ENGINE_SOFTWARE,0),"software backend");
     qw_light=0;qw_budget(e);
     h_assert(qw_light && engine_width(e)==384,"software resolution");
@@ -58,7 +58,7 @@ fn check_touch() {
 fn main() {
     h_assert(qw_open(0) && !qw_live(),"load the menu");
     check_field(0);
-    press(61);h_assert(q_quality && q_quality_notice,"quality toggle");press(61);
+    press(61);h_assert(qv_get(QV_QUALITY) && q_quality_notice,"quality toggle");press(61);
     press(17);frame(16);
     h_assert(!qn_phase && !qw_online() && qw_room_step(),"opening setup is offline");
     qw_room_leave();

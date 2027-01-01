@@ -18,6 +18,7 @@ global qw_focus=1;
 global qw_now=0;
 global qw_light=0;
 global qw_slow=0;
+global qv_visible=0;
 
 fn gui__zero(p,n) {return h_zero(p,n);}
 fn gui__u32(p) {return load8(p)|(load8(p+1)<<8)|(load8(p+2)<<16)|(load8(p+3)<<24);}
@@ -54,8 +55,22 @@ fn q_text(font,s,x,y,rgb) {return syscall(103,font,s,x,y,rgb,0);}
 fn gui_text_width(font,s) {return syscall(104,font,s,0,0,0,0);}
 fn qw_circle(x,y,r,fill,line) {return syscall(107,x,y,r,fill,line,0);}
 
+// Browser graphics use the canvas budget and the page's fullscreen API.
+// The persistent SDL settings panel is only available on the desktop.
+fn qv_button(draw) {return 0;}
+fn qv_open() {return 0;}
+fn qv_input(ev) {return 0;}
+fn qv_menu() {return 0;}
+fn qv_toggle(row) {
+    let active=!qv_get(row);
+    if row==QV_FULL {return gui_fullscreen(q_window,active);}
+    qv_put(row,active);
+    if row==QV_QUALITY {return q_effects(q_live_scene);}
+    return 1;
+}
+
 fn q_device_effects(e,flags) {
-    if qw_light && !q_quality {
+    if qw_light && !qv_get(QV_QUALITY) {
         engine_profile(e,ENGINE_FAST,16667);
         if engine_backend(e)==ENGINE_SOFTWARE {engine_resize(e,384,216);}
         else {engine_resize(e,640,360);}
@@ -78,7 +93,7 @@ fn q_device_reopen(e) {return 1;}
 // Keep the full-size HUD while reducing 3D work on slow devices. Use the
 // engine's measured render and queue times, never the gap between inputs.
 fn qw_budget(e) {
-    if qw_light || q_quality {return 0;}
+    if qw_light || qv_get(QV_QUALITY) {return 0;}
     if engine_work_us(e)>100000 {qw_slow=qw_slow+1;}else {qw_slow=0;}
     if qw_slow>=3 || engine_backend(e)==ENGINE_SOFTWARE {
         qw_light=1;return q_effects(e);

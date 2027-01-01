@@ -162,8 +162,9 @@ fn qn_ui_event(ev) {
     let kind=gui_event_kind(ev);let key=gui_event_code(ev);
     let press=kind==GUI_KEY_DOWN && !gui_event_repeat(ev);
     let click=kind==GUI_MOUSE_DOWN && gui_event_button(ev)==1;
+    if click && (!qn_phase || qn_phase==4 && q_mode==2) && qv_button(0) {return qv_open();}
     if !qn_phase {
-        let secondary=click && q_hot(70,520,536,48);
+        let secondary=click && q_hot(70,520,q_secondary_width(),48);
         if q_mode==2 || q_mode==3 {
             if press && key==42 || secondary {qn_leave();return 1;}
         }else if !q_mode {
@@ -548,7 +549,7 @@ fn qnu_screen() {
             q_text(q_small,qnu_name(qn_team(qn_me)),70,408,qnu_color(qn_team(qn_me)));
             q_text(q_copy,qnu_mission(qn_team(qn_me)),70,433,q_paper);
         }
-        qnu_button(70,548,468,60,"JATKA PELIÄ","ENTER  >",1);
+        qv_button(1);qnu_button(70,548,468,60,"JATKA PELIÄ","ENTER  >",1);
     }else {
         let button="ALOITA OTTELU";
         if qn_phase==3 {qnu_room();}

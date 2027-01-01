@@ -4,6 +4,7 @@ import "traces.flex";
 import "feed.flex";
 import "hitboxes.flex";
 import "training.flex";
+import "movement.flex";
 
 // 0 briefing, 1 live round, 2 pause, 3 result.
 global q_mode=0;
@@ -29,10 +30,6 @@ global q_hurt=0;
 global q_marker=0;
 global q_frag=0;
 global q_headshot=0;
-global q_crouch=0;
-global q_jump=0;
-global q_bob=0;
-global q_move=0;
 global q_spark=0;
 global q_sx=0;
 global q_sy=0;
@@ -46,6 +43,7 @@ global q_duel=0;
 global q_victim=0;
 
 fn q_mag() {return q_ammo+q_weapon*16;}
+fn q_reload_ms(weapon) {return 2050-250*weapon;}
 fn q_range_clear() {
     q_hits=0;q_shots=0;q_marker=0;q_spark=0;
     return q_range_reset();
@@ -55,7 +53,7 @@ fn q_round() {
     if q_wins==3 || q_losses==3 {q_wins=0;q_losses=0;}
     q_hp=100;q_alive=5;q_time=0;q_trigger=0;q_tap=0;q_aiming=0;q_aim=0;
     q_load=0;q_delay=0;q_flash=0;q_kick=0;q_recovery=0;q_bloom=0;q_hurt=0;q_marker=0;
-    q_frag=0;q_headshot=0;q_crouch=0;q_jump=0;q_bob=0;q_move=0;q_spark=0;
+    q_frag=0;q_headshot=0;q_reset_motion();q_move_keys=0;q_spark=0;
     q_shots=0;q_hits=0;
     q_px=0;q_py=1620;q_pz=17500;q_yaw=0;q_pitch= -2400;
     if q_small_map {q_alive=1;q_pz=9000;}
@@ -73,44 +71,23 @@ fn q_end(won) {
 fn q_reload() {
     let a=q_mag();
     if q_mode!=1 || q_load || load64(a)>=30 || !load64(a+8) {return 0;}
-    q_load=1;q_aiming=0;qs_play(3,0);return 1;
+    q_load=1;q_aiming=0;qs_hand(QS_SLEEVE,250,930+q_weapon*100);return 1;
 }
 fn q_select(weapon) {
     if weapon==q_weapon {return 0;}
     q_weapon=weapon;q_load=0;q_delay=265;q_flash=0;q_kick=0;q_bloom=0;q_aim=0;
-    qs_play(3,0);return 1;
+    qs_draw(weapon);return 1;
 }
 fn q_look(dx,dy) {
     let sensitivity=105-43*q_aim/1000;
     q_yaw=(q_yaw+dx*sensitivity)%360000;
     q_pitch=render__limit(q_pitch-dy*sensitivity,-83000,83000);return 1;
 }
-fn q_walk(dt,side,forward,low) {
-    q_crouch=render__limit(q_crouch+(2*low-1)*dt*6,0,1000);
-    q_move=side!=0 || forward!=0;
-    let speed=5000-q_crouch*2-q_aim*3/2;
-    if side && forward {speed=speed*707/1000;}
-    let c=fixed3_cos(q_yaw);let s=fixed3_sin(q_yaw);
-    let dx=(c*side+s*forward)*dt*speed/1000000000;
-    let dz=(s*side-c*forward)*dt*speed/1000000000;
-    if dx && q_free(q_px+dx,q_pz,0) {q_px=q_px+dx;}
-    if dz && q_free(q_px,q_pz+dz,0) {q_pz=q_pz+dz;}
-    if q_move {
-        let phase=q_bob;q_bob=(q_bob+dt*(620-low*280))%360000;
-        if !q_jump && phase/180000!=q_bob/180000 {qs_play(4,0);}
-    }else {q_bob=0;}
-    q_py=1620-q_crouch*55/100+fixed3_sin(2*q_bob)*16/1000000;
-    if q_jump {
-        q_jump=q_jump+dt;
-        if q_jump>=670 {q_jump=0;}else {q_py=q_py+q_jump*(670-q_jump)/205;}
-    }
-    return 1;
-}
 fn q_shoot() {
     if q_delay || q_load || q_mode!=1 {return 0;}
     let a=q_mag();if !load64(a) {q_reload();return 0;}
     store64(a,load64(a)-1);q_shots=q_shots+1;
-    q_delay=107-21*q_weapon;q_flash=48;q_kick=1000;qs_play(q_weapon,0);
+    q_delay=107-21*q_weapon;q_flash=48;q_kick=1000;qs_play(q_weapon);
     let spread=(q_bloom+q_move*660+(q_jump!=0)*1250)*(1000-q_aim/2-q_crouch/5)/1000;
     let yaw=q_yaw+q_rand(spread*2+1)-spread;
     let pitch=q_pitch+q_rand(spread*2+1)-spread;
@@ -141,7 +118,7 @@ fn q_shoot() {
         if hp<=0 {
             if !q_duel {q_guard_kill(0,1+(target-q_foes)/96,q_weapon,head);}
             q_alive=q_alive-1;q_headshot=head;q_frag=950;store64(target+56,1);
-            store64(target+48,0);qs_play(5,0);
+            store64(target+48,0);qs_play(QS_HIT);
         }
     }else if best<65000 && !paper {
         q_spark=110;let t=best-38;
@@ -167,7 +144,7 @@ fn q_bot_tick(b,i,dt) {
         if clock<=0 && load64(b+64)>acquire {
             store64(b+48,85);
             let pan=(ux*fixed3_cos(q_yaw)+uz*fixed3_sin(q_yaw))/(-12500);
-            qs_play(2,pan);
+            qs_remote(1,-dx,-dz,q_yaw);
             let burst=load64(b+88);
             let chance=0;let damage=8;
             if hard {
@@ -219,7 +196,11 @@ fn q_bot_tick(b,i,dt) {
             if q_free(x+step,z,b) {x=x+step;}else if q_free(x-step,z,b) {x=x-step;}
         }
     }
-    if x!=load64(b) || z!=load64(b+8) {store64(b+32,(load64(b+32)+dt*speed/4)%360000);}
+    if x!=load64(b) || z!=load64(b+8) {
+        let before=load64(b+32);let phase=(before+dt*speed/4)%360000;
+        store64(b+32,phase);
+        if before/180000!=phase/180000 {qs_enemy_step(x,z,phase/180000,0);}
+    }
     store64(b,x);store64(b+8,z);return 1;
 }
 fn q_effect_tick(dt) {
@@ -228,7 +209,7 @@ fn q_effect_tick(dt) {
     q_marker=en_max(0,q_marker-dt);q_frag=en_max(0,q_frag-dt);
     return 1;
 }
-fn q_player_tick(dt,side,forward,low) {
+fn q_player_tick(dt,side,forward,low,buttons) {
     q_victim=0;q_effect_tick(dt);q_spark=en_max(0,q_spark-dt);
     if q_mode==1 {
         q_delay=en_max(0,q_delay-dt);
@@ -239,25 +220,28 @@ fn q_player_tick(dt,side,forward,low) {
             q_pitch=en_max(-83000,q_pitch-drop);
         }
         if q_load {
+            let a=q_mag();let duration=q_reload_ms(q_weapon);let before=q_load;
             q_load=q_load+dt;
-            if q_load>=2050-250*q_weapon {
-                let a=q_mag();let n=en_min(load64(a+8),30-load64(a));
+            qs_reload(q_weapon,before*1000/duration,q_load*1000/duration,!load64(a));
+            if q_load>=duration {
+                let n=en_min(load64(a+8),30-load64(a));
                 store64(a,load64(a)+n);
                 if !q_training() {store64(a+8,load64(a+8)-n);}
-                q_load=0;qs_play(3,0);
+                q_load=0;
             }
         }
         q_aim=render__limit(q_aim+(2*(q_aiming && !q_load)-1)*dt*7,0,1000);
-        q_walk(dt,side,forward,low);
+        q_walk(dt,side,forward,low,buttons);
         if q_trigger || q_tap {q_shoot();q_tap=0;}
     }
     return 1;
 }
 fn q_tick(dt,side,forward,low) {
     qt_tick(dt);q_feed_tick(dt);
-    q_player_tick(dt,side,forward,low);
+    q_player_tick(dt,side,forward,low,q_move_keys);
     if q_training() {return 1;}
     if q_mode==1 {
+        qs_listen(q_px,q_pz,q_yaw);
         q_time=q_time+dt;q_routes();
         if q_time>=100000 {q_end(0);}
     }

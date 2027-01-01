@@ -1,0 +1,32 @@
+diff --git a/libs/engine/gl.flex b/libs/engine/gl.flex
+index 17a57b6..b20a8b6 100644
+--- a/libs/engine/gl.flex
++++ b/libs/engine/gl.flex
+@@ -242,4 +242,11 @@ fn en_gl_filter(d,g,program,source,target,glow) {
+ }
+ fn en_gl_present(e,d,g,p) {
++    // An externally paced offscreen frame stays in the GL command stream.
++    // Readback still synchronizes, and a shared presenter supplies its own
++    // fence after rendering. Keep the usual completion point for photos.
++    if !load64(e+48) && !load64(e+192) && !load64(e+7600) {
++        render_gl(d,"glFlush",0,0,0,0,0,0);
++        return !(render_gl(d,"glGetError",0,0,0,0,0,0)&0xffffffff);
++    }
+     if load64(e+48) {
+         let w=engine_width(e);let h=engine_height(e);
+diff --git a/libs/engine/world.flex b/libs/engine/world.flex
+index 8f2e145..a7cd16f 100644
+--- a/libs/engine/world.flex
++++ b/libs/engine/world.flex
+@@ -539,5 +539,10 @@ fn en_quality(e,q) {
+ }
+ fn engine_profile(e,quality,target_us) {
+-    if !e || quality< -1 || quality>2 || target_us<100 || target_us>1000000 {return 0;}
++    if !e || quality< -1 || quality>2 || target_us>1000000 {return 0;}
++    // A fixed-quality offscreen GL presenter can pace its own submissions.
++    // Adaptive quality still requires a positive timing budget.
++    if !target_us {
++        if quality==ENGINE_ADAPTIVE || engine_backend(e)!=ENGINE_GL || load64(e+48) {return 0;}
++    }else if target_us<100 {return 0;}
+     let before=en_scene_quality(e);
+     store64(e+184,quality);store64(e+192,target_us);store64(e+6856,0);

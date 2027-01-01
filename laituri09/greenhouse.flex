@@ -61,85 +61,181 @@ fn qh_print(x,y) {
         return r<4356 && (k-53)*(k-53)+(v+67)*(v+67)<4356 &&
                render__abs(k+v*2/3)>3;
     }
-    let i=(x-141)/14;let j=(y-21)/14;
-    if y<21 {return 0;}
-    return qy_letter(0x9aca99,i,j) || qy_letter(0x699f99,i-5,j) ||
-           qy_letter(0x78611e,i-10,j) || qy_letter(0x999966,i-15,j) ||
-           qy_letter(0xf6666f,i-20,j);
+    if x>=480 || y<21 || y>=105 {return 0;}
+    let letter=(x-140)/70;let u=(x-140)%70;let v=y-21;
+    if u>=60 {return 0;}
+    if !letter {return u<14 || render__abs(u-13-render__abs(v-42))<10;}
+    if letter==2 {
+        let dx=u-30;let dy=v-23;
+        if v>60 || (v>23 && dx>=0) {dy=v-60;}
+        return dx*dx*16+dy*dy*25<=14400 && dx*dx*169+dy*dy*225>=38025;
+    }
+    if letter==4 {return u>=8 && u<24;}
+    if letter==3 {v=83-v;}
+    let dist=render__abs(u-30);
+    return render__abs(dist-v/4-3)<8 || (letter==1 && v>48 && v<62 && dist<18);
 }
 // The two irrigation districts have their own colour and code.
 fn qh_display(x,y,east) {
-    let accent=0x9de474;let digit=0x262227;
-    if east {accent=0xffac55;digit=0x69124f;}
+    let accent=0x9de474;
+    if east {accent=0xffac55;}
     if x<12 || y<12 || x>=244 || y>=244 {return 0x41665b;}
     if y<40 || y>217 {return 0x183734;}
     if y<44 || y>213 {return accent;}
-    let col=(x-38)/20;let row=(y-58)/19;
-    if x>=38 && y>=58 && (qy_letter(0x699996,col,row) ||
-                           qy_letter(digit,col-5,row)) {return 0xf3ffde;}
+    let u=x-38;let v=y-58;
+    if u>=0 && u<180 && v>=0 && v<114 {
+        let a=render__abs(u%100-40);let b=render__abs(v-57);
+        let lit=a<=40 && a+b<86 && (a>24 || b>41);
+        if u>=100 {
+            if east {lit=b<8 || (lit && (b>41 || (u>140)==(v<57)));}
+            else {lit=a<9 || (u<140 && u>112 && render__abs(140-u-v)<12);}
+        }
+        if lit {return 0xf3ffde;}
+    }
     if x>=38 && x<218 && y>=189 && y<202 && (x-38)%18<14 {
         if x<152+east*34 {return accent;}return 0x284f43;
     }
     return 0x0b2827;
 }
-// Tile, leaf veins, enamel plate, slotted cedar cover and cabinet labels.
+// Four strips on one shared atlas. Shade the leaf bases where the crown
+// closes over them. The veins fork outwards and narrow towards the edge.
+fn qh_blade(p,x,y,noise) {
+    let strip=x/64;let k=render__abs(x%64-32);
+    let rib=(y+72-k-k*k/62+(qy_grain(x,y,9)-128)/24)%23;
+    let shade=noise/2+(qy_grain(x,y,11)-128)/10+en_min(48,y/3)-56;
+    if strip==3 {
+        // Fine radial streaks on each folded petal.
+        shade=shade+(qy_grain(x,y/9,3)-128)/6-k/2;
+        return qy_pixel(p,0xfff3e7,shade);
+    }
+    let c=0xd6e8ac;if strip==1 {c=0xf8f8c8;}if strip==2 {c=0xbfdcc5;}
+    shade=shade-k/2+(qy_grain(x,y,4)-128)/12;
+    if rib<3 {shade=shade+42-k;}
+    if rib>20 {shade=shade-14;}
+    if k<=1 {shade=shade+65-y/7;}
+    if k>29 {shade=shade+12;}
+    return qy_pixel(p,c,shade);
+}
+// Cedar slats. A shallow chamfer either side of the gap catches the light
+// as the player walks by. Grain bends around the knots in each board.
+fn qh_cedar(p,x,y,noise,normal) {
+    let board=x/32;let u=x%32;let seed=qy_hash(board,2);
+    let dx=u-9-seed%15;let dy=(y-54-qy_hash(board,3)*3/2)/4;
+    let r=dx*dx+dy*dy;
+    let wave=(qy_grain(x,y/6,12)-128)/18+dx*90/(r+32);
+    let grain=qy_grain(144+x*3+wave,y/9,5)-128;
+    let nail=7*(u-17)*(u-17)+(en_min(y,511-y)-23)*(en_min(y,511-y)-23);
+    if normal {
+        let tilt=grain/18;
+        if u<4 {tilt= -68;}else if u>29 {tilt=68;}
+        if nail<10 {tilt=(u-17)*17;}
+        return qy_pixel(p,0x8080ff+tilt*65536,0);
+    }
+    let c=0xb17b51;
+    let d=noise/2+grain/7+(seed-128)/7+(qy_grain(x,y/7,7)-128)/8;
+    if r<30 {d=d-32+r;}
+    if u<2 {c=0x291e18;d=noise/2;}else if u<4 {d=d+22;}else if u>29 {d=d-28;}
+    if nail<13 {c=0x372d25;if nail<8 {c=0x988577;}d=noise/2;}
+    return qy_pixel(p,c,d-en_max(0,40-en_min(y,511-y)));
+}
+// Leaf veins, enamel plate, cedar, cabinet labels and surface detail.
 fn qh_map(e,kind) {
     let w=512;let h=512;
-    if kind==1 {w=128;h=128;}
     if kind==2 {h=128;}
-    if kind>=4 {w=256;h=256;}
+    if kind==1 || kind==4 || kind==5 || kind==8 {w=256;h=256;}
     let data=engine_buffer(w*h*4);if !data {qh_error=1;return 0;}
     let i=0;
     while i<w*h {
         let x=i%w;let y=i/w;let hash=qy_hash(x,y);let noise=(hash-128)/11;
         let c=0x9ba6a2;
-        if !kind {
-            noise=noise+(qy_grain(x,y,48)-128)/7+(qy_grain(x,y,6)-128)/9;
-            if (x/128+y/128)%2 {noise=noise-7;}
-            if x%128<2 || y%128<2 {c=0x5c7069;}
-            else if x%128==2 || y%128==2 {noise=noise+21;}
-            if (x%128==9 || x%128==119) && (y%128==9 || y%128==119) {c=0x54645d;}
-        }else if kind==1 {
-            let k=render__abs(64-x);let vein=(y+96-k/2-k*k/120)%14;
-            c=0xf2f9de;noise=noise/2-k/2+y/5-26;
-            if vein<3 {noise=noise+18;}
-            if k<3 {noise=noise+57;}
-        }else if kind==2 {
+        if kind==2 {
             c=0x09483c;noise=noise/2;
             if qh_print(x,y) {c=0xf3ffcf;if x<140 {c=0xc9f45d;}}
             if y>113 && y<119 && x>140 && x<478 {c=0xd4e996;}
-        }else if kind==3 {
-            c=0xc9884d;
-            noise=noise+(qy_grain(x,y/8,5)-128)/5+qy_hash(x/32,2)/9;
-            if x%32<4 {c=0x4d4230;}else if x%32<6 {noise=noise+31;}
-            if (y<20 || y>490) && x%32>12 && x%32<18 {c=0x585f51;}
-        }else {c=qh_display(x,y,kind==5);noise=noise/3;}
-        qy_pixel(data+i*4,c,noise);i=i+1;
+        }else if kind==4 || kind==5 {c=qh_display(x,y,kind==5);noise=noise/3;}
+        else if kind==7 {
+            // Bark chips, grit and pale flecks of perlite in the soil.
+            c=0x493227;noise=(hash-128)/4+(qy_grain(x,y,5)-128)/4;
+            if qy_grain(x,y,2)>220 {noise=noise+61;}
+            if qy_hash(x/2,y/7)<23 {noise=noise+26;}
+            noise=noise-en_max(0,24-en_min(en_min(x,y),511-en_max(x,y)));
+        }else if kind==8 {
+            // Recessed, weather-streaked louvres on the end wall.
+            c=0x526a70;noise=noise/2+(qy_grain(x,y/6,5)-128)/9;
+            if y%16<3 {noise=noise-48;}else if y%16<5 {noise=noise+25;}
+            if x<5 || x>250 {noise=noise-24;}
+        }
+        let p=data+i*4;
+        if kind==1 {qh_blade(p,x,y,noise);}
+        else if kind==3 || kind==6 {qh_cedar(p,x,y,noise,kind==6);}
+        else {qy_pixel(p,c,noise);}
+        i=i+1;
     }
     let tex=engine_texture(e,data,w,h);engine_buffer_free(data,w*h*4);
     if !tex {qh_error=1;}return tex;
 }
-// Build entire rosettes as shared meshes. Each blade has two independently
-// shaded halves, a raised midrib and a drooping tip. The serrated cut on
-// alternate rows gives the long fern fronds their distinct silhouette.
-fn qh_rosette(e,kind) {
-    let leaves=19;let steps=7;
-    if kind==1 {leaves=14;steps=17;}
-    if kind==2 {leaves=10;steps=5;}
+// Paired leaflets grow from a continuous spine. Three triangles per
+// leaflet are enough for a broad root, a bend and a fine hanging tip.
+fn qh_fronds(e,coarse) {
+    let stride=9;if coarse {stride=3;}
+    let count=12*12*2*stride;
+    let data=engine_buffer(count*32);if !data {return 0;}
+    let i=0;
+    while i<count {
+        let blade=i/(24*stride);let row=i/(2*stride)%12;let side=1-2*(i/stride%2);
+        let angle=blade*137508+qy_hash(blade,3)*84;
+        let ca=fixed3_cos(angle);let sa=fixed3_sin(angle);
+        let reach=937+blade%4*112;let height=1200+qy_hash(blade,5)*2;
+        let bend=1250+qy_hash(blade,4);
+        let width=(216+qy_hash(row,blade)/5)*fixed3_sin(7500+row*15000)/1000000;
+        let k=i%stride;
+        // Distant leaflets keep the outline and lose the inner crease.
+        if coarse && k==1 {k=7;}
+        let tip=k==7;let edge=k==1 || k>=4;
+        let t=row*1000;
+        if !edge {if k {t=t+1000;}}
+        else if tip {t=t+580;}
+        else if k==5 || k==8 {t=t+875;}else {t=t+138;}
+        t=t/12;
+        let d=width*edge*(5+6*tip)/11;
+        let r=reach*t/1000+d*3/5;
+        let y=t*(height-bend*t/1000)/1000-d*(230+tip*330)/1000;
+        let offset=side*(d-7*(1-edge))+fixed3_sin(t*180)*(qy_hash(blade,9)-128)/1000000;
+        let slope=2*bend*t/1000-height;let len=fixed3_root(slope*slope+reach*reach);
+        let tilt=side*(130+edge*308+tip*420);
+        let nx=slope*ca/len/1000-tilt*sa/1000000;
+        let nz=slope*sa/len/1000+tilt*ca/1000000;
+        let u=125+250*(blade%3)+side*edge*(56+tip*62);
+        i=engine_vertex(data,i,(r*ca-offset*sa)/1000000,y,(r*sa+offset*ca)/1000000,
+                        nx,reach*1000/len,nz,u,t);
+    }
+    let id=engine_mesh(e,data,count);engine_buffer_free(data,count*32);return id;
+}
+// Each crown is one shared mesh. The outer leaves arch down over the
+// planter, the younger ones grow upright. Give each blade its own bend,
+// sideways sweep and twist rather than rotating a flat fan.
+fn qh_rosette(e,kind,coarse) {
+    let leaves=16;let steps=8;
+    if kind==2 {leaves=8;steps=6;}
+    if coarse {steps=steps/2;}
     // At the stem and tip both edges meet the midrib. Each half blade
     // needs just one triangle in the first and last strips.
     let count=leaves*(steps-1)*12;
     let data=engine_buffer(count*32);if !data {return 0;}
     let i=0;let blade=0;
     while blade<leaves {
-        let ring=blade%4;
-        let a=blade*137508+qy_hash(blade,3)*52;
+        let ring=blade%4;let age=qy_hash(blade,4);
+        let a=blade*137508+qy_hash(blade,3)*84;
         let ca=fixed3_cos(a);let sa=fixed3_sin(a);
-        let reach=380+ring*117+qy_hash(blade,4)/2;
-        let height=1540-ring*217+qy_hash(blade,7);
-        let width=145+qy_hash(blade,2)/4;let bend=1160;
-        if kind==1 {width=147;bend=1340;height=1100+qy_hash(blade,5)*2;reach=833+ring*123;}
-        if kind==2 {width=126;reach=222+ring*94;height=1100-ring*122;bend=720;}
+        let reach=316+ring*127+age/2;
+        let height=1440-ring*138+qy_hash(blade,7);
+        let width=121+qy_hash(blade,2)/3;let bend=1000+ring*55+age/2;
+        let sweep=qy_hash(blade,9)-128;let twist=qy_hash(blade,6)-128;
+        let strip=age%3;
+        if kind==2 {
+            width=86+age/6;reach=120+ring*56;sweep=sweep/4;
+            height=820-ring*77+age/3;bend=485;strip=3;
+        }
         let j=0;
         while j<steps*12 {
             let k=j%6;let side=1-2*(j/6%2);
@@ -147,16 +243,23 @@ fn qh_rosette(e,kind) {
             let row=j/12+(k==1 || k==4 || k==5);
             let t=row*1000/steps;
             let r=reach*t/1000;let y=t*(height-bend*t/1000)/1000;
-            let spread=width*fixed3_sin(t*180)/1000000;
-            if kind==1 && row%2 {spread=spread/3;}
-            let delta=edge*side*spread;
+            let arch=fixed3_sin(t*180);
+            let spread=width*arch/1000000*(580+t)/1000;
+            let roll=twist*(t-260)/250;
+            let fold=205+qy_hash(blade,row)/3;
+            if kind==2 {fold= -270;roll=roll/2;}
+            let delta=edge*side*spread+sweep*arch/1000000;
+            y=y-edge*spread*(fold+side*roll)/1000;
             let x=(r*ca-delta*sa)/1000000;let z=(r*sa+delta*ca)/1000000;
+            if coarse {x=x*96/100;z=z*96/100;}
             let slope=2*bend*t/1000-height;
             let len=fixed3_root(slope*slope+reach*reach);
-            let nx=slope*ca/len/1000-side*sa/3900;
-            let nz=slope*sa/len/1000+side*ca/3900;
+            let across=roll+side*fold*(1+4*edge)/3;
+            let nx=slope*ca/len/1000-across*sa/1000000;
+            let nz=slope*sa/len/1000+across*ca/1000000;
             if (j>=12 || k>=3) && (j<(steps-1)*12 || k<3) {
-                i=engine_vertex(data,i,x,y-edge*spread/4,z,nx,reach*1000/len,nz,500+edge*side*500,t);
+                let u=125+strip*250+edge*side*118;
+                i=engine_vertex(data,i,x,y,z,nx,reach*1000/len,nz,u,t);
             }
             j=j+1;
         }
@@ -164,26 +267,57 @@ fn qh_rosette(e,kind) {
     }
     let id=engine_mesh(e,data,count);engine_buffer_free(data,count*32);return id;
 }
+fn qh_cluster(e,kind) {
+    // At a distance keep every leaf, simplifying only its curvature.
+    let near=qh_rosette(e,kind,0);let far=qh_rosette(e,kind,1);
+    engine_lod(e,near,far,145);
+    return near;
+}
 fn qh_grow(e,g,mesh,m,x,y,z,size,angle) {
     let n=qh_place(e,g,mesh,m,x,y,z);
+    if mesh==qh_flower || (mesh==qh_foliage && size<490) {engine_flags(e,n,ENGINE_NO_SHADOW);}
     if !engine_scale(e,n,size) || !engine_rotation(e,n,0,angle,0) {qh_error=1;}
     return n;
 }
 fn qh_palm(e,g,x,y,z,h) {
-    qh_round(e,g,qh_wood,x,y+h/2,z,154,h);
+    // Taper the trunk and model the collars left by old fronds in the
+    // profile itself. No separate cylinders or rings around the stem.
+    let rings=12;if qh_exterior {rings=5;}
+    let bytes=(rings*2+3)*16;
+    let profile=engine_buffer(bytes);if !profile {qh_error=1;return 0;}
+    store64(profile,0);store64(profile+8,0);
     let i=0;
-    while i<5 && !qh_exterior {
-        qh_round(e,g,qh_frame,x,y+h-330-i*h/6,z,172,54);i=i+1;
+    while i<=rings {
+        let p=profile+16+i*32;let r=161-48*i/rings+qy_hash(i,7)/16;
+        let v=h*i/rings;
+        store64(p,r);store64(p+8,v);
+        if i<rings {store64(p+16,r+18);store64(p+24,v+45);}
+        else {store64(p+16,0);store64(p+24,h);}
+        i=i+1;
     }
+    let trunk=engine_lathe(e,profile,2*rings+3,16);engine_buffer_free(profile,bytes);
+    qh_place(e,g,trunk,qh_wood,x,y,z);
     qh_grow(e,g,qh_fern,qh_shade,x,y+h-30,z,1620,x*2);
     qh_grow(e,g,qh_fern,qh_jade,x,y+h+110,z,1390,x*3+49000);
     qh_grow(e,g,qh_foliage,qh_lime,x,y+h+155,z,1130,z*4);return 1;
 }
-fn qh_basket(e,g,x,z,h) {
+// A pressed reflector and a bowl planter each replace a plain cylinder.
+fn qh_fixture(e,bowl) {
+    let p=engine_buffer(96);if !p {qh_error=1;return 0;}
+    if bowl {
+        en_vec(p,0,0,214);en_vec(p+24,0,318,64);
+        en_vec(p+48,422,210,465);en_vec(p+72,395,0,395);
+    }else {
+        en_vec(p,0,0,534);en_vec(p+24,0,534,48);
+        en_vec(p+48,268,237,112);en_vec(p+72,282,0,282);
+    }
+    let id=engine_smooth_lathe(e,p,6,20);engine_buffer_free(p,96);return id;
+}
+fn qh_basket(e,g,bowl,x,z,h) {
     qh_round(e,g,qh_frame,x,(h+10300)/2,z,19,10300-h);
     qh_rail(e,g,qh_frame,x,h,x-436,h-790,z,29);
     qh_rail(e,g,qh_frame,x,h,x+436,h-790,z,29);
-    qh_round(e,g,qh_water,x,h-910,z,447,415);
+    qh_place(e,g,bowl,qh_water,x,h-1110,z);
     qh_round(e,g,qh_gold,x,h-752,z,498,110);
     qh_grow(e,g,qh_fern,qh_jade,x,h-731,z,1010,z*44);
     qh_grow(e,g,qh_foliage,qh_lime,x,h-700,z,760,z*31);
@@ -203,7 +337,7 @@ fn qh_bed(e,x,z,w,d,h,kind) {
     qh_place(e,g,engine_rounded_box(e,w-60,h-290,d-60,80,2),enamel,0,h/2+40,0);
     qh_box(e,g,qh_frame,0,h-160,0,w-50,90,d-50);
     qh_place(e,g,engine_rounded_box(e,w,130,d,42,2),qh_chalk,0,h-65,0);
-    qh_box(e,g,qh_clay,0,h,0,w-200,18,d-200);
+    qh_place(e,g,engine_plane(e,w-200,d-200,1,1),qh_clay,0,h+2,0);
     let s= -1;
     while s<=1 {
         qh_box(e,g,qh_panel,0,h/2+13,s*(d/2-36),w-426,h-566,46);
@@ -223,12 +357,13 @@ fn qh_bed(e,x,z,w,d,h,kind) {
     }
     let count=w/575;let i=0;
     while i<count {
-        let hash=qy_hash(i+kind,kind*7);let px=(i*2+1-count)*(w-365)/count/2;
-        let size=456+hash/2;let pos=d*(2*(i%2)-1)/5;
+        let hash=qy_hash(i+kind,x+z);let px=(i*2+1-count)*(w-365)/count/2;
+        let size=440+hash/2;let pos=d*(2*(i%2)-1)/5+qy_hash(i,x)-128;
         if high {size=1040+hash*2;}
         let m=qh_jade;if i%3==1 {m=qh_lime;}
         let leaf=qh_foliage;if i%3==2 {leaf=qh_fern;m=qh_shade;}
         qh_grow(e,g,leaf,m,px,h,pos,size,hash*1331);
+        px=px+qy_hash(z,i)-128;
         qh_grow(e,g,qh_foliage,qh_jade,px,h,-pos,size*3/4,hash*2721);
         if i%2==kind%2 || !high {
             let bloom=qh_flame;if kind%2 {bloom=qh_pink;}
@@ -245,6 +380,7 @@ fn qh_bed(e,x,z,w,d,h,kind) {
 fn qh_atrium(e) {
     // Keep the full-length glazing and purlins out of the local truss bounds.
     let roof=qh_group(e,0,0,0,0);let i=0;
+    let shade=qh_fixture(e,0);let bowl=qh_fixture(e,1);
     while i<=16 {
         let a=i*11250;
         let x=16400*fixed3_cos(a)/1000000;let y=3600+8100*fixed3_sin(a)/1000000;
@@ -287,9 +423,9 @@ fn qh_atrium(e) {
                 qh_box(e,wall,qh_frame,x,2100,z+2675,124,3000,95);
                 qh_rail(e,wall,qh_chalk,x-s*40,2340,x-s*1130,6370,z,130);
                 qh_round(e,hanging,qh_gold,s*5320,9530,z,28,2760);
-                qh_round(e,hanging,qh_frame,s*5320,8020,z,535,268);
+                qh_place(e,hanging,shade,qh_frame,s*5320,7894,z);
                 qh_round(e,hanging,qh_lamp,s*5320,7882,z,455,39);
-                if z%10700 {qh_basket(e,hanging,s*9190,z,5420+qy_hash(z/100,s)*4);}
+                if z%10700 {qh_basket(e,hanging,bowl,s*9190,z,5420+qy_hash(z/100,s)*4);}
                 qh_exterior=1;
                 let b=0;
                 while b<4 {
@@ -351,7 +487,7 @@ fn qh_archive(e,z,angle) {
     return 1;
 }
 fn qh_floor(e) {
-    let tile=engine_pbr(e,0xffffff,40,645,64,0,qh_map(e,0));
+    let tile=qmat_floor(e,0xf7fffb,754,4,4);
     let p=engine_plane(e,4100,4300,1,1);let g=qh_group(e,0,0,0,0);
     qh_exterior=1;
     qh_box(e,g,qh_shade,0,-230,0,66000,205,49000);
@@ -376,30 +512,31 @@ fn qh_floor(e) {
     qh_exterior=0;return 1;
 }
 fn qh_leaf(e,colour,texture) {
-    return engine_translucency(e,engine_pbr(e,colour,0,715,14,0,texture),290);
+    return engine_translucency(e,engine_pbr(e,colour,0,542,30,0,texture),390);
 }
 fn quay_greenhouse(e) {
     qh_exterior=0;qh_error=0;
-    if !qy_sky(e) || !engine_sun(e,-660,1020,350,490,1310) ||
+    if !qy_sky(e) || !engine_sun(e,-800,965,225,475,1440) ||
        !engine_sun_colour(e,0xffedcc) {return 0;}
     let paint=qy_map(e,1,0xf2f1e9);let vein=qh_map(e,1);
     qh_chalk=engine_pbr(e,0xfffaeb,90,480,112,0,paint);
     qh_frame=engine_pbr(e,0x183535,185,540,80,0,paint);
-    qh_metal=engine_pbr(e,0x46656c,710,240,350,0,0);
+    qh_metal=engine_pbr(e,0xffffff,425,390,110,0,qh_map(e,8));
     qh_water=engine_pbr(e,0x147974,130,450,114,0,paint);
     qh_gold=engine_pbr(e,0xf9b446,244,532,125,0,paint);
-    qh_clay=engine_pbr(e,0x4a3628,0,914,0,0,paint);
+    qh_clay=engine_pbr(e,0xffffff,0,930,0,0,qh_map(e,7));
     qh_lamp=engine_pbr(e,0xffe6ba,0,750,0,1700,0);
     qh_wood=engine_pbr(e,0x987045,0,790,0,0,qy_map(e,2,0xf0e3c9));
     qh_window=engine_surface(e,0x8acfdc,42,0,75,280);
     qh_label=engine_pbr(e,0xffffff,35,610,0,136,qh_map(e,2));
-    qh_panel=engine_pbr(e,0xffffff,0,630,65,0,qh_map(e,3));
+    qh_panel=engine_maps(e,engine_pbr(e,0xffffff,0,590,36,0,qh_map(e,3)),qh_map(e,6),0);
     qh_west=engine_pbr(e,0xffffff,0,535,140,188,qh_map(e,4));
     qh_east=engine_pbr(e,0xffffff,0,535,140,188,qh_map(e,5));
-    qh_lime=qh_leaf(e,0x99cc45,vein);qh_jade=qh_leaf(e,0x4faa53,vein);
-    qh_shade=qh_leaf(e,0x12714b,vein);qh_pink=qh_leaf(e,0xff3787,vein);
-    qh_flame=qh_leaf(e,0xff742a,vein);
-    qh_foliage=qh_rosette(e,0);qh_fern=qh_rosette(e,1);qh_flower=qh_rosette(e,2);
+    qh_lime=qh_leaf(e,0x9ab958,vein);qh_jade=qh_leaf(e,0x639c59,vein);
+    qh_shade=qh_leaf(e,0x32774e,vein);qh_pink=qh_leaf(e,0xff5793,vein);
+    qh_flame=qh_leaf(e,0xff8a41,vein);
+    qh_foliage=qh_cluster(e,0);qh_fern=qh_fronds(e,0);qh_flower=qh_cluster(e,2);
+    engine_lod(e,qh_fern,qh_fronds(e,1),156);
     qh_floor(e);qh_atrium(e);
     qh_archive(e,-21500,0);qh_archive(e,21500,180000);
     qh_bed(e,-5630,10950,6300,2150,2380,1);

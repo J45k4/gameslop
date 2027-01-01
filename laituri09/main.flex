@@ -3,13 +3,14 @@ import "engine";
 import "transport.flex";
 import "play.flex";
 import "sdl.flex";
+import "graphics-menu.flex";
 import "metal.flex";
 import "presentation.flex";
 
 global q_capture=0;
 fn q_device_effects(e,flags) {
     if platform_macos() && engine_backend(e)==ENGINE_SOFTWARE {return qm_effects(e);}
-    return engine_effects(e,flags,2048,1000);
+    return engine_effects(e,flags,qv_shadow_size(qv_get(QV_SHADOW)),qv_exposure(qv_get(QV_LIGHT)));
 }
 fn q_device_open(e) {
     if platform_macos() && engine_backend(e)==ENGINE_SOFTWARE {
@@ -22,7 +23,7 @@ fn q_device_open(e) {
 }
 fn q_device_close() {
     let shared=q_context!=0;
-    if shared {q_text_reset();q_canvas_release(q_window);}
+    if shared {q_text_reset();h_assert(q_canvas_release(q_window),"could not release the HUD");}
     qm_close();return shared;
 }
 fn q_device_reopen(e) {
@@ -40,6 +41,7 @@ fn q_sdl_input(ev) {
 }
 // Fit before setting the camera, including the first frame after a map change.
 fn q_draw(e) {
+    if !q_canvas_begin(e,q_window) {return 0;}
     // The Metal adapter owns a fixed-size render target. All other
     // backends fit the scene to the drawable before updating the camera.
     if !qm_device && !engine_fit(e,q_frame_w,q_frame_h) {return 0;}
@@ -65,7 +67,7 @@ fn q_draw(e) {
 }
 fn q_run(e) {
     let ev=gui_event();let last=en_clock(e);let carry=0;
-    q_fps_since=last;
+    q_fps_since=last;let deadline=last;
     while !q_exit {
         while gui_poll(ev) {q_sdl_input(ev);}
         if q_exit {return 1;}
@@ -76,15 +78,22 @@ fn q_run(e) {
         if !q_draw(q_live_scene) {return 0;}
         let end=en_clock(q_live_scene);
         q_count_frame(end);
-        // Sleep only for whole milliseconds left in the frame budget.
-        let budget=6000;if q_mode!=1 && (qn_phase!=4 || qn_offline) {budget=28000;}
-        let wait=(budget-(end-now))/1000;if wait>0 {gui_wait(wait);}
+        // Carry fractional milliseconds across frames. Input can wake
+        // the idle menu early, but must not defeat the gameplay FPS cap.
+        let cap=qv_fps(qv_get(QV_CAP));
+        if q_mode!=1 && (qn_phase!=4 || qn_offline) {
+            let wait=(28000-(end-now))/1000;if wait>0 {gui_wait(wait);}
+            deadline=end;
+        }else if cap {
+            deadline=en_max(end,deadline+1000000/cap);
+            let wait=(deadline-end)/1000;if wait>0 {gui_delay(wait);}
+        }else {deadline=end;}
     }
     return 1;
 }
 fn main(argc,argv) {
     h_environment(argc,argv);let menu=0;let aim=0;let mute=0;let bench=0;let fast=0;
-    let i=1;
+    qv_defaults();let i=1;
     while i<argc {
         let a=load64(argv+i*8);
         if h_equal(a,"--capture") && i+1<argc {i=i+1;q_capture=load64(argv+i*8);}
@@ -101,13 +110,14 @@ fn main(argc,argv) {
         if h_equal(a,"--software") {qm_cpu=1;}
         if h_equal(a,"--mute") {mute=1;}
         if h_equal(a,"--benchmark") {bench=1;}
-        if h_equal(a,"--quality") {q_quality=1;}
+        if h_equal(a,"--quality") {qv_override=1;}
         if h_equal(a,"--fast") {fast=1;}
         i=i+1;
     }
-    if q_capture {q_quality=1;}
-    if fast {q_quality=0;}
+    if q_capture {qv_override=1;}
+    if fast {qv_override=0;}
     let test=q_capture || bench;
+    if !test {qv_load();}
     let e=engine_create(1280,720,4096,ENGINE_AUTO);h_assert(e,"renderer initialization");
     h_assert(q_world(e),"scene initialization");
     let w=gui_open("Laituri 09",1280,720,GUI_HIDDEN|GUI_RESIZABLE);
@@ -138,7 +148,8 @@ fn main(argc,argv) {
     }else {
         qs_muted=mute;qs_open();
         h_assert(q_draw(e),"first frame");gui_show(w,1);
+        if qv_get(QV_FULL) && !qv_fullscreen(1) {qv_put(QV_FULL,0);}
         let ok=q_run(e);q_release();qs_close();h_assert(ok,"drawing failed");
     }
-    qnet_stop();q_hud_close();gui_close(w);qm_close();engine_close(q_live_scene);gui_quit();return 0;
+    qnet_stop();q_hud_close();q_canvas_drain(w);gui_close(w);qm_close();engine_close(q_live_scene);gui_quit();return 0;
 }

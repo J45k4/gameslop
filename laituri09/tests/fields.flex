@@ -3,6 +3,22 @@
 import "../fields.flex";
 import "../transport.flex";
 import "../network.flex";
+import "../crew.flex";
+import "../weapons.flex";
+
+fn field_equipment(e) {
+    // Include all five articulated kits and both first-person weapons in
+    // the same scene budget as the field, including the densest foliage.
+    h_assert(quay_crew(e) && quay_guns(e,engine_group(e,0)),"equipment fits scene");
+    let count=engine_count(e);let i=0;
+    while i<5 {
+        h_assert(quay_remote(e,i,1,i*1200,0,i*36000,0,i*32000,0,0,0,i%2*1000,0,i%2,-1),
+                 "articulated patrol pose");
+        i=i+1;
+    }
+    h_assert(engine_count(e)==count,"poses reuse scene nodes");
+    return 1;
+}
 
 fn field_starts() {
     q_grid_init();q_round();
@@ -149,13 +165,19 @@ fn field_range() {
 
 fn main() {
     h_assert(q_alloc() && qn_init(),"simulation storage");
+    let asset=0;
+    while asset<10 {
+        let image=qmat_image(asset);
+        h_assert(image,"decode embedded surface and verify its dimensions");
+        image_free(image);asset=asset+1;
+    }
     q_ammo=alloc(32);qs_muted=1;
     let id=0;
     while id<5 {
         let e=engine_create(160,90,4096,ENGINE_SOFTWARE);
         h_assert(e && qn_clear() && quay_field(e,id),q_field_name(id));
         h_assert(q_live_field==id && q_small_map==(id>=3) && q_wall_count,"field dimensions and cover");
-        field_starts();
+        field_equipment(e);field_starts();
         if id<3 {q_field_choice=id;field_objectives();}
         else {q_aim_choice=id;field_duel();}
         engine_close(e);id=id+1;

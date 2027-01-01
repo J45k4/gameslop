@@ -37,6 +37,7 @@ global qn_hostages=0;
 global qn_pred=0;
 global qn_weapon=0;
 global qn_actions=0;
+global qn_steps=0;
 
 fn qn_slot(i) {return qn_people+512*i;}
 fn qn_present(i) {return i>=0 && i<6 && load64(qn_slot(i));}
@@ -138,6 +139,7 @@ fn qn_fill_coop(side,level) {
 fn qn_takeover(i,bot,name) {
     let p=qn_slot(i);
     en_vec(p+288,0,0,load64(p+88));store64(p+336,0);store64(p+344,0);
+    store64(p+360,0);
     if bot {
         qn_botmask=qn_botmask|(1<<i);qb_reset(i,p);
         return qn_set_name(i,qb_name(i));
@@ -155,6 +157,8 @@ fn qn_load(p) {
     q_bloom=load64(p+144);q_hurt=load64(p+152);q_marker=load64(p+160);q_frag=load64(p+168);
     q_headshot=load64(p+176);q_crouch=load64(p+184);q_jump=load64(p+192);q_bob=load64(p+200);
     q_move=load64(p+208);q_attacker=load64(p+216);q_shots=load64(p+224);q_hits=load64(p+232);
+    q_vx=load64(p+320);q_vz=load64(p+328);
+    q_rem_x=gui__i32(p+352);q_rem_z=gui__i32(p+356);q_jump_buffer=load64(p+360);
     q_ammo=p+240;return 1;
 }
 fn qn_store(p) {
@@ -162,7 +166,10 @@ fn qn_store(p) {
     en_vec(p+88,q_weapon,q_aim,q_load);en_vec(p+112,q_delay,q_flash,q_kick);
     en_vec(p+136,q_recovery,q_bloom,q_hurt);en_vec(p+160,q_marker,q_frag,q_headshot);
     en_vec(p+184,q_crouch,q_jump,q_bob);en_vec(p+208,q_move,q_attacker,q_shots);
-    store64(p+232,q_hits);return 1;
+    store64(p+232,q_hits);
+    store64(p+320,q_vx);store64(p+328,q_vz);
+    gui__put32(p+352,q_rem_x);gui__put32(p+356,q_rem_z);store64(p+360,q_jump_buffer);
+    return 1;
 }
 fn qn_hx(i) {return load64(qn_hostages+i*24);}
 fn qn_hz(i) {return load64(qn_hostages+i*24+8);}
@@ -237,6 +244,7 @@ fn qn_spawn(i) {
     }
     let gun=load64(p+304);if i==qn_me {gun=qn_weapon;store64(p+304,gun);}
     gui__zero(p+40,232);store64(p+24,0);store64(p+296,0);store64(p+336,0);store64(p+344,0);
+    store64(p+288,0);gui__zero(p+320,16);gui__zero(p+352,16);
     en_vec(p+40,x,1620,z);store64(p+64,fixed3_atan2_mdeg(-x,z));
     store64(p+72,-2400);store64(p+80,100);store64(p+88,gun);
     store64(p+240,30);store64(p+248,90);store64(p+256,30);store64(p+264,90);
@@ -244,7 +252,7 @@ fn qn_spawn(i) {
     return 1;
 }
 fn qn_new_round() {
-    qt_reset();q_feed_reset();
+    qt_reset();q_feed_reset();qn_steps=0;
     qn_phase=4;qn_generation=qn_generation+1;qn_countdown=3000;qn_between=0;qn_roundwin= -1;
     qn_bomb_site=0;qn_planted=0;qn_fuse=0;qn_rescued=0;qn_progress=0;q_time=0;
     let i=0;
@@ -325,7 +333,7 @@ fn qn_others(me) {
             en_vec(b+24,-load64(p+64),load64(p+200),load64(p+152));
             // Replace the guard AI fields with pitch, jump height, seat and crouch.
             store64(b+48,load64(p+120));store64(b+64,load64(p+72));
-            let t=load64(p+192);store64(b+72,t*(670-t)/205);store64(b+80,i);
+            store64(b+72,q_jump_height(load64(p+192)));store64(b+80,i);
             store64(b+88,load64(p+184));
         }
         k=k+1;
@@ -358,7 +366,7 @@ fn qn_damage(p,i) {
     }
     return 1;
 }
-// Controls are a held mask (movement, crouch, trigger, sights, use)
+// Controls are a held mask (movement, crouch, trigger, sights, use, hop, walk)
 // plus latched edges (jump, reload, click). Clients never submit hits.
 fn qn_step_player(i,p,dt,authority) {
     let buttons=load64(p+288);let edges=load64(p+296);store64(p+296,0);
@@ -380,11 +388,12 @@ fn qn_step_player(i,p,dt,authority) {
     q_mode=1;qn_load(p);qn_others(i);
     q_trigger=(buttons&32)!=0;q_aiming=(buttons&64)!=0;q_tap=(edges&4)!=0;
     let low=(buttons&16)!=0;
-    if (edges&1) && !q_jump && !low {q_jump=1;}
+    if edges&1 {q_press_jump(low);}
     if load64(p+304)!=q_weapon {q_select(load64(p+304));}
     if edges&2 {q_reload();}
     qt_shooter=i;
-    q_player_tick(dt,((buttons>>1)&1)-(buttons&1),((buttons>>3)&1)-((buttons>>2)&1),low);
+    q_player_tick(dt,((buttons>>1)&1)-(buttons&1),((buttons>>3)&1)-((buttons>>2)&1),low,buttons);
+    if authority && q_footfall {qn_steps=qn_steps^(1<<i);}
     qt_shooter=0;
     if q_victim && qn_teams() && qn_team(load64(q_victim+80))==qn_team(i) {
         q_hits=load64(p+232);q_marker=0;q_frag=0;q_headshot=0;
